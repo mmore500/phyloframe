@@ -152,7 +152,7 @@ def _sweep_down_best_candidate_ranks(
     Each node keeps its rank, unless one of its ancestors is a better mrca to
     some other candidate persisting ancestor. Nodes left without a rank then
     take their parent's. Returns each node's resulting rank, or n (sentinel
-    value) if none; candidates whose own rank matches their resulting rank
+    value) if none; candidates with own rank matching their resulting rank
     are then marked.
     """
     n = len(ancestor_ids)
