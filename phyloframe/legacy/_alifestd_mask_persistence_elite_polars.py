@@ -64,7 +64,8 @@ def _sweep_up_clade_mrcas(
     ancestor_ids: np.ndarray,
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
-    candidate_cherry_ranks: np.ndarray,  # rank by cherry, then tiebreak, criterion values
+    # ranked by cherry, then tiebreak, criterion values
+    candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
     trunk_distances: np.ndarray,  # from largest trunk values to node
     tiebreak_ranks: np.ndarray,
@@ -88,7 +89,7 @@ def _sweep_up_clade_mrcas(
     """
     n = len(ancestor_ids)
     # n is sentinel, for non-candidates
-    candidate_ranks = np.where(candidate_mask, candidate_cherry_ranks, n)
+    candidate_ranks = np.where(candidate_mask, candidate_ranks_cherry, n)
 
     mrca_distances = trunk_distances + cherry_values
     mrca_tiebreak_ranks = tiebreak_ranks.copy()
@@ -118,8 +119,9 @@ def _sweep_up_clade_mrcas(
             clade_mrca_ids[id_] = mrca_id
             best_candidate_ranks[id_] = candidate_ranks[candidate_id]
 
-        # extant taxa in clade each have a best mrca so far; pass up the
-        # easiest of these to beat, as ancestors need only beat one
+        # each extant taxon in clade has a best mrca so far; to be best mrca
+        # for any of them, an ancestor must match or beat the easiest of
+        # these to beat (i.e., the worst), so only that one is passed up
         clade_mrca_id = clade_mrca_ids[id_]
         ancestor_mrca_id = clade_mrca_ids[ancestor_id]
         if _compare_mrcas(clade_mrca_id, ancestor_mrca_id, mrca_values) == 1:
@@ -147,10 +149,11 @@ def _sweep_down_best_candidate_ranks(
     Takes results of `_sweep_up_clade_mrcas`, and decides which candidate
     persisting ancestors to mark.
 
-    Each node keeps its rank, unless one of its ancestors is a better mrca.
-    Nodes left without a rank then take their parent's. Returns each node's
-    resulting rank, or n (sentinel value) if none; candidates are marked
-    where it matches their own rank.
+    Each node keeps its rank, unless one of its ancestors is a better mrca to
+    some other candidate persisting ancestor. Nodes left without a rank then
+    take their parent's. Returns each node's resulting rank, or n (sentinel
+    value) if none; candidates whose own rank matches their resulting rank
+    are then marked.
     """
     n = len(ancestor_ids)
     mrca_ids = np.where(clade_has_candidate, np.arange(n), n)  # n is sentinel
@@ -179,16 +182,13 @@ def _alifestd_mask_persistence_elite_fast_path(
     ancestor_ids: np.ndarray,
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
-    candidate_cherry_ranks: np.ndarray,  # rank by cherry, then tiebreak, criterion values
+    # ranked by cherry, then tiebreak, criterion values
+    candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
     trunk_distances: np.ndarray,  # from largest trunk values to node
     tiebreak_ranks: np.ndarray,
 ) -> np.ndarray:
-    """Implementation detail for `alifestd_mask_persistence_elite_polars`.
-
-    Marks persisting candidates: for each extant taxon, the candidate at
-    least distance via their mrca, with ties broken by tiebreak values.
-    """
+    """Implementation detail for `alifestd_mask_persistence_elite_polars`."""
     (
         clade_has_candidate,
         mrca_values,
@@ -197,7 +197,7 @@ def _alifestd_mask_persistence_elite_fast_path(
         ancestor_ids=ancestor_ids,
         candidate_mask=candidate_mask,
         extant_mask=extant_mask,
-        candidate_cherry_ranks=candidate_cherry_ranks,
+        candidate_ranks_cherry=candidate_ranks_cherry,
         cherry_values=cherry_values,
         trunk_distances=trunk_distances,
         tiebreak_ranks=tiebreak_ranks,
@@ -208,7 +208,8 @@ def _alifestd_mask_persistence_elite_fast_path(
         mrca_values=mrca_values,
         best_candidate_ranks=best_candidate_ranks,
     )
-    return candidate_mask & (candidate_cherry_ranks == best_candidate_ranks)
+    is_best_candidate = candidate_ranks_cherry == best_candidate_ranks
+    return candidate_mask & is_best_candidate
 
 
 def _validate_values(selected: pl.DataFrame) -> None:
@@ -456,7 +457,7 @@ def alifestd_mask_persistence_elite_polars(
     if "node_depth" not in schema_names:
         selected = alifestd_mark_node_depth_polars(selected)
 
-    candidate_cherry_rank = pl.struct(
+    candidate_rank_cherry = pl.struct(
         cherry=criterion_cherry, tiebreak=criterion_tiebreak
     ).rank("dense")
     tiebreak_rank = pl.struct(tiebreak=criterion_tiebreak).rank("dense")
@@ -467,7 +468,7 @@ def alifestd_mask_persistence_elite_polars(
             "ancestor_id",
             candidate_mask=candidate_mask,
             extant_mask=extant_mask,
-            candidate_cherry_rank=(candidate_cherry_rank - 1).cast(pl.Int64),
+            candidate_rank_cherry=(candidate_rank_cherry - 1).cast(pl.Int64),
             tiebreak_rank=tiebreak_rank,
             criterion_cherry=criterion_cherry,
             criterion_trunk=criterion_trunk,
@@ -495,7 +496,7 @@ def alifestd_mask_persistence_elite_polars(
         ancestor_ids=selected["ancestor_id"].to_numpy(),
         candidate_mask=selected["candidate_mask"].to_numpy(),
         extant_mask=selected["extant_mask"].to_numpy(),
-        candidate_cherry_ranks=selected["candidate_cherry_rank"].to_numpy(),
+        candidate_ranks_cherry=selected["candidate_rank_cherry"].to_numpy(),
         cherry_values=cherry_values,
         trunk_distances=trunk_values.max(axis=0) - trunk_values,
         # as rank, to avoid casting
