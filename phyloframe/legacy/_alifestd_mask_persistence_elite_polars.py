@@ -326,6 +326,9 @@ def alifestd_mask_persistence_elite_polars(
         Calculates distance between a single pair of taxa.
     alifestd_mark_sample_tips_lineage_polars :
         Marks leaves closest to the lineage of a single target leaf.
+    alifestd_mask_persistence_thresh_polars :
+        Marks all candidates within a threshold distance of an extant
+        taxon's lineage.
     alifestd_prune_extinct_lineages_polars :
         Drops taxa without marked descendants, e.g., pass `mark_as` column
         as `criterion` to keep only lineages of marked candidates.
@@ -517,6 +520,10 @@ See Also
 ========
 phyloframe.legacy._alifestd_mark_leaves_polars :
     Adds `is_leaf` column, e.g., to define mask columns.
+
+phyloframe.legacy._alifestd_mask_persistence_thresh_polars :
+    Marks all candidates within a threshold distance of an extant taxon's
+    lineage.
 
 phyloframe.legacy._alifestd_prune_extinct_lineages_polars :
     Drops taxa without marked descendants, e.g., pass `--mark-as` column as
