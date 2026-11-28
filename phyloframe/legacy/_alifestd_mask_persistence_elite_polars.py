@@ -64,10 +64,13 @@ def _sweep_up_clade_mrcas(
     ancestor_ids: np.ndarray,
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
-    # ranked by cherry, then tiebreak, criterion values
+    # ranked by cherry, then tiebreak, criterion values, so that the
+    # best-ranked candidate in a clade is the closest via its root
     candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
-    trunk_distances: np.ndarray,  # from largest trunk values to node
+    # largest trunk values less node's, i.e., trunk distance to node from
+    # any extant taxon below, plus a constant for that taxon
+    trunk_distances: np.ndarray,
     tiebreak_ranks: np.ndarray,
 ) -> typing.Tuple[
     np.ndarray, typing.Tuple[np.ndarray, np.ndarray], np.ndarray
@@ -119,7 +122,7 @@ def _sweep_up_clade_mrcas(
             clade_mrca_ids[id_] = mrca_id
             best_candidate_ranks[id_] = candidate_ranks[candidate_id]
 
-        # each extant taxon in clade has a best mrca so far; to be best mrca
+        # each extant taxon in clade has a best mrca so far; to be better mrca
         # for any of them, an ancestor must match or beat the easiest of
         # these to beat (i.e., the worst), so only that one is passed up
         clade_mrca_id = clade_mrca_ids[id_]
@@ -146,14 +149,18 @@ def _sweep_down_best_candidate_ranks(
 ) -> np.ndarray:
     """Implementation detail for `_alifestd_mask_persistence_elite_fast_path`.
 
-    Takes results of `_sweep_up_clade_mrcas`, and decides which candidate
-    persisting ancestors to mark.
+    Takes results of `_sweep_up_clade_mrcas` (i.e., nodes' mrca values and
+    best candidate ranks), and decides which candidate persisting ancestors
+    to mark.
 
-    Each node keeps its rank, unless one of its ancestors is a better mrca to
-    some other candidate persisting ancestor. Nodes left without a rank then
-    take their parent's. Returns each node's resulting rank, or n (sentinel
-    value) if none; candidates with own rank matching their resulting rank
-    are then marked.
+    Nodes begin with the rank of their clade's best-ranked candidate, if the
+    best mrca so far for an extant taxon, or else none. Working down from
+    the root, a node takes its parent's rank instead if it has none, or if
+    one of its ancestors is a better mrca to some other candidate persisting
+    ancestor.
+
+    Returns the rank reaching each node, or n (sentinel value) if none. A
+    candidate is to be marked if the rank reaching it is its own.
     """
     n = len(ancestor_ids)
     mrca_ids = np.where(clade_has_candidate, np.arange(n), n)  # n is sentinel
@@ -182,10 +189,13 @@ def _alifestd_mask_persistence_elite_fast_path(
     ancestor_ids: np.ndarray,
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
-    # ranked by cherry, then tiebreak, criterion values
+    # ranked by cherry, then tiebreak, criterion values, so that the
+    # best-ranked candidate in a clade is the closest via its root
     candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
-    trunk_distances: np.ndarray,  # from largest trunk values to node
+    # largest trunk values less node's, i.e., trunk distance to node from
+    # any extant taxon below, plus a constant for that taxon
+    trunk_distances: np.ndarray,
     tiebreak_ranks: np.ndarray,
 ) -> np.ndarray:
     """Implementation detail for `alifestd_mask_persistence_elite_polars`."""
