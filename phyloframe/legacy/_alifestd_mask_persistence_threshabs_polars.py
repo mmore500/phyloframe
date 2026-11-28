@@ -30,17 +30,18 @@ from ._alifestd_try_add_ancestor_id_col_polars import (
 )
 
 
-def alifestd_mask_persistence_thresh_polars(
+def alifestd_mask_persistence_threshabs_polars(
     phylogeny_df: pl.DataFrame,
     *,
     candidate_mask: typing.Union[str, pl.Expr],
     extant_mask: typing.Union[str, pl.Expr],
     thresh: float,
     criterion: typing.Union[str, pl.Expr] = "origin_time",
-    mark_as: str = "alifestd_mask_persistence_thresh_polars",
+    mark_as: str = "alifestd_mask_persistence_threshabs_polars",
 ) -> pl.DataFrame:
     """Mark persisting ancestors that are within a threshold distance,
-    among designated candidates, of at least one extant taxon's lineage.
+    among designated candidates, of a node along at least one extant taxon's
+    lineage.
 
     Useful to identify which earlier-sampled taxa (candidates) have
     lineages that persist among later-sampled taxa (extant). Depending on
@@ -74,13 +75,13 @@ def alifestd_mask_persistence_thresh_polars(
     thresh : float
         Greatest distance at which candidates are marked.
 
-        Pass zero to mark only candidates with extant descendants, where
-        `criterion` increases along every branch (e.g., "node_depth").
+        Pass zero to mark only candidates with extant descendants (for
+        `criterion` that increases along every branch, e.g., "node_depth").
     criterion : str or polars.Expr, default "origin_time"
         Column name or expression used to measure distance, e.g.,
         "origin_time" for elapsed time or "node_depth" for number of edges.
         Null values are not supported.
-    mark_as : str, default "alifestd_mask_persistence_thresh_polars"
+    mark_as : str, default "alifestd_mask_persistence_threshabs_polars"
         Column name for the boolean mask.
 
     Raises
@@ -89,8 +90,6 @@ def alifestd_mask_persistence_thresh_polars(
         If `phylogeny_df` has no "ancestor_id" column, if ids are
         non-contiguous or not topologically sorted, or if `extant_mask`,
         `candidate_mask`, or `criterion` has null values.
-    polars.exceptions.ColumnNotFoundError
-        If a mask or criterion uses a column not in `phylogeny_df`.
 
     Returns
     -------
@@ -100,17 +99,20 @@ def alifestd_mask_persistence_thresh_polars(
 
     See Also
     --------
+    alifestd_mark_node_depth_polars :
+        Adds "node_depth" column, e.g., for use as `criterion`.
     alifestd_mask_persistence_elite_polars :
         Marks only the closest candidate relative of each extant taxon.
+        Masks may be combined, e.g., via `&` operator.
     alifestd_prune_extinct_lineages_polars :
         Drops taxa without marked descendants, e.g., pass `mark_as` column
         as `criterion` to keep only lineages of marked candidates.
 
     Notes
     -----
-    Marking generalizes the persistence filter of the MODES toolbox (Dolson
-    et al., 2019), which keeps taxa at one time point with descendants a
-    filter length later, to support reconstructed or otherwise incomplete
+    Marking generalizes the persistence filter of the MODES toolbox, which
+    keeps taxa at one time point with descendants a filter length later
+    (Dolson et al., 2019), to support reconstructed or otherwise incomplete
     ancestry trees.
 
     References
@@ -128,7 +130,7 @@ def alifestd_mask_persistence_thresh_polars(
     >>> origin_time = pl.col("origin_time")
     >>> extant_mask = is_leaf & (origin_time > 100)
     >>> persistence_df = alifestd_mark_leaves_polars(df).pipe(
-    ...     alifestd_mask_persistence_thresh_polars,
+    ...     alifestd_mask_persistence_threshabs_polars,
     ...     candidate_mask=origin_time < 50,
     ...     extant_mask=extant_mask,
     ...     thresh=0,
@@ -140,7 +142,7 @@ def alifestd_mask_persistence_thresh_polars(
     lineage of a leaf after time 100 no more than 5 time units before:
 
     >>> persistence_df = alifestd_mark_leaves_polars(df).pipe(
-    ...     alifestd_mask_persistence_thresh_polars,
+    ...     alifestd_mask_persistence_threshabs_polars,
     ...     candidate_mask=is_leaf & origin_time.is_between(40, 60),
     ...     extant_mask=extant_mask,
     ...     thresh=5,
@@ -151,7 +153,7 @@ def alifestd_mask_persistence_thresh_polars(
     schema_names = phylogeny_df.lazy().collect_schema().names()
     if "ancestor_id" not in schema_names:
         raise NotImplementedError(
-            "alifestd_mask_persistence_thresh_polars only supports asexual phylogenies.",
+            "alifestd_mask_persistence_threshabs_polars only supports asexual phylogenies.",
         )
     if phylogeny_df.lazy().limit(1).collect().is_empty():
         return phylogeny_df.with_columns(
@@ -177,7 +179,7 @@ def alifestd_mask_persistence_thresh_polars(
     )
     for name in "candidate_mask", "extant_mask", "criterion":
         if selected[name].has_nulls():
-            raise NotImplementedError(f"null {name} values not supported")
+            raise NotImplementedError(f"null {name} values not yet supported")
 
     ancestor_ids = selected["ancestor_id"].to_numpy()
     has_extant_descendant = _create_has_extant_descendant_contiguous_sorted(
@@ -239,6 +241,9 @@ See Also
 phyloframe.legacy._alifestd_mark_leaves_polars :
     Adds `is_leaf` column, e.g., to define mask columns.
 
+phyloframe.legacy._alifestd_mark_node_depth_polars :
+    Adds `node_depth` column, e.g., for use as `--criterion`.
+
 phyloframe.legacy._alifestd_mask_persistence_elite_polars :
     Marks only the closest candidate relative of each extant taxon.
 
@@ -257,7 +262,7 @@ def _create_parser() -> argparse.ArgumentParser:
     )
     parser = _add_parser_base(
         parser=parser,
-        dfcli_module="phyloframe.legacy._alifestd_mask_persistence_thresh_polars",
+        dfcli_module="phyloframe.legacy._alifestd_mask_persistence_threshabs_polars",
         dfcli_version=get_phyloframe_version(),
     )
     parser.add_argument(
@@ -299,11 +304,11 @@ def _create_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mark-as",
-        default="alifestd_mask_persistence_thresh_polars",
+        default="alifestd_mask_persistence_threshabs_polars",
         type=str,
         help=(
             "Column name for the boolean mask "
-            "(default: alifestd_mask_persistence_thresh_polars)."
+            "(default: alifestd_mask_persistence_threshabs_polars)."
         ),
     )
     return parser
@@ -321,13 +326,13 @@ if __name__ == "__main__":
     }
 
     with log_context_duration(
-        "phyloframe.legacy._alifestd_mask_persistence_thresh_polars",
+        "phyloframe.legacy._alifestd_mask_persistence_threshabs_polars",
         logging.info,
     ):
         _run_dataframe_cli(
             base_parser=parser,
             output_dataframe_op=functools.partial(
-                alifestd_mask_persistence_thresh_polars,
+                alifestd_mask_persistence_threshabs_polars,
                 thresh=args.thresh,
                 mark_as=args.mark_as,
                 **kwargs,

@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from phyloframe.legacy import (
-    alifestd_mask_persistence_thresh_polars,
+    alifestd_mask_persistence_threshabs_polars,
     alifestd_prune_extinct_lineages_polars,
 )
 
@@ -58,7 +58,7 @@ def _mark(
     **kwargs,
 ) -> typing.List[int]:
     """Ids of taxa marked, with masks given as lists of ids."""
-    res = alifestd_mask_persistence_thresh_polars(
+    res = alifestd_mask_persistence_threshabs_polars(
         phylogeny_df,
         candidate_mask=pl.col("id").is_in(candidate_ids),
         extant_mask=pl.col("id").is_in(extant_ids),
@@ -72,21 +72,21 @@ def _mark(
 def test_empty(apply: typing.Callable):
     df_pl = apply(_make_tree().clear())
     res = (
-        alifestd_mask_persistence_thresh_polars(
+        alifestd_mask_persistence_threshabs_polars(
             df_pl, candidate_mask="is_leaf", extant_mask="is_leaf", thresh=0
         )
         .lazy()
         .collect()
     )
     assert res.is_empty()
-    assert "alifestd_mask_persistence_thresh_polars" in res.columns
+    assert "alifestd_mask_persistence_threshabs_polars" in res.columns
 
 
 @apply_params
 def test_simple(apply: typing.Callable):
     df_pl = _make_tree()
     res = (
-        alifestd_mask_persistence_thresh_polars(
+        alifestd_mask_persistence_threshabs_polars(
             apply(df_pl),
             candidate_mask=pl.col("is_leaf")
             & pl.col("origin_time").is_between(3, 4),
@@ -133,10 +133,10 @@ def test_mask_column_names():
         is_candidate=pl.col("id").is_in([4, 5, 8]),
         is_extant=pl.col("id").is_in([6, 7]),
     )
-    res = alifestd_mask_persistence_thresh_polars(
+    res = alifestd_mask_persistence_threshabs_polars(
         df_pl, candidate_mask="is_candidate", extant_mask="is_extant", thresh=2
     )
-    col = "alifestd_mask_persistence_thresh_polars"
+    col = "alifestd_mask_persistence_threshabs_polars"
     assert res[col].arg_true().to_list() == [4, 5, 8]
 
 
@@ -196,7 +196,7 @@ def test_marks_by_distance_from_extant_lineages(thresh: int, seed: int):
         if has_extant_descendant[id_] and distance <= thresh:
             expected.append(candidate_id)
 
-    res = alifestd_mask_persistence_thresh_polars(
+    res = alifestd_mask_persistence_threshabs_polars(
         df_pl,
         candidate_mask="is_candidate",
         extant_mask="is_extant",
@@ -210,7 +210,7 @@ def test_marks_by_distance_from_extant_lineages(thresh: int, seed: int):
 @pytest.mark.parametrize("seed", range(5))
 def test_thresh_zero_marks_lineages_kept_by_prune(seed: int):
     df_pl = _make_random_tree(seed)
-    res = alifestd_mask_persistence_thresh_polars(
+    res = alifestd_mask_persistence_threshabs_polars(
         df_pl,
         candidate_mask=pl.lit(True),
         extant_mask="is_extant",
@@ -225,7 +225,7 @@ def test_thresh_zero_marks_lineages_kept_by_prune(seed: int):
 
 
 def test_prune_extinct_lineages():
-    res = alifestd_mask_persistence_thresh_polars(
+    res = alifestd_mask_persistence_threshabs_polars(
         _make_tree(),
         candidate_mask=pl.col("id").is_in([4, 5, 8]),
         extant_mask=pl.col("id") == 6,
@@ -246,7 +246,7 @@ def test_prune_extinct_lineages():
 def test_null_raises(kwargs: dict):
     kwargs = dict(candidate_mask="is_leaf", extant_mask="is_leaf") | kwargs
     with pytest.raises(NotImplementedError):
-        alifestd_mask_persistence_thresh_polars(
+        alifestd_mask_persistence_threshabs_polars(
             _make_tree(), thresh=0, **kwargs
         )
 
@@ -262,7 +262,7 @@ def test_null_raises(kwargs: dict):
 def test_missing_column_raises(kwargs: dict):
     kwargs = dict(candidate_mask="is_leaf", extant_mask="is_leaf") | kwargs
     with pytest.raises(pl.exceptions.ColumnNotFoundError):
-        alifestd_mask_persistence_thresh_polars(
+        alifestd_mask_persistence_threshabs_polars(
             _make_tree(), thresh=0, **kwargs
         )
 
@@ -294,7 +294,7 @@ def test_missing_column_raises(kwargs: dict):
 )
 def test_not_working_format_raises(df_pl: pl.DataFrame):
     with pytest.raises(NotImplementedError):
-        alifestd_mask_persistence_thresh_polars(
+        alifestd_mask_persistence_threshabs_polars(
             df_pl,
             candidate_mask=pl.lit(True),
             extant_mask=pl.lit(True),

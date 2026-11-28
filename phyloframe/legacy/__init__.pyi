@@ -665,8 +665,8 @@ from ._alifestd_mask_monomorphic_clades_asexual import (
 from ._alifestd_mask_monomorphic_clades_polars import (
     alifestd_mask_monomorphic_clades_polars,
 )
-from ._alifestd_mask_persistence_thresh_polars import (
-    alifestd_mask_persistence_thresh_polars,
+from ._alifestd_mask_persistence_threshabs_polars import (
+    alifestd_mask_persistence_threshabs_polars,
 )
 from ._alifestd_mask_trait_mdcs_strict_asexual import (
     alifestd_mask_trait_mdcs_strict_asexual,
@@ -1114,7 +1114,7 @@ __all__ = [
     "alifestd_mask_descendants_polars",
     "alifestd_mask_monomorphic_clades_asexual",
     "alifestd_mask_monomorphic_clades_polars",
-    "alifestd_mask_persistence_thresh_polars",
+    "alifestd_mask_persistence_threshabs_polars",
     "alifestd_mask_trait_singletons_asexual",
     "alifestd_mask_trait_singletons_polars",
     "alifestd_minify_asexual",
