@@ -3,7 +3,7 @@ import typing
 import polars as pl
 import pytest
 
-from phyloframe.legacy._alifestd_mask_persistence_polars import (
+from phyloframe.legacy._alifestd_mask_persistence_elite_polars import (
     _validate_values,
 )
 

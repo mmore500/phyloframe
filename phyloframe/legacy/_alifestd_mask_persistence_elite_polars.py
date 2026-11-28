@@ -31,7 +31,7 @@ from ._alifestd_try_add_ancestor_id_col_polars import (
 
 @jit(nopython=True)
 def _compare_mrcas(first: int, second: int, mrca_values: np.ndarray) -> int:
-    """Implementation detail for `_alifestd_mask_persistence_fast_path`.
+    """Implementation detail for `_alifestd_mask_persistence_elite_fast_path`.
 
     Returns -1, 0, or 1 if node `first` is a better mrca than, as good as,
     or worse than node `second`, comparing fields of their `mrca_values` in
@@ -57,37 +57,38 @@ def _sweep_up_clade_mrcas(
     trunk_distances: np.ndarray,  # from largest trunk values to node
     tiebreak_values: np.ndarray,
 ) -> typing.Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Implementation detail for `_alifestd_mask_persistence_fast_path`.
+    """Implementation detail for `_alifestd_mask_persistence_elite_fast_path`.
 
     Finds the best-ranked candidate in each node's clade, and whether the
     node is the best (least distance to a candidate) mrca so far for any
     extant taxon in its clade.
 
-    Returns three arrays, with an entry per node:
+    Returns three arrays, containing for each node:
 
-    - the node's id, or n if its clade contains no candidates;
-    - distance via the node to its clade's candidate, then that candidate's
-      tiebreak values; and
-    - that candidate's rank if the node is such a best mrca, or else -1.
+    - the node's id, or n if its clade contains no persisted ancestor
+      candidates;
+    - distance via the node to its clade's best-ranked candidate, followed
+      by that candidate's tiebreak values, as columns compared in order; and
+    - the rank of its clade's best-ranked candidate if the node is such a
+      best mrca, or else n.
     """
     n = len(ancestor_ids)
     num_fields = cherry_values.shape[1]
     ranks = np.where(candidate_mask, candidate_ranks, n)  # n sentinel
 
-    mrca_ids = np.full(n, n)
+    mrca_ids = np.full(n, n)  # sentinels
     mrca_values = np.column_stack(
         (trunk_distances + cherry_values, tiebreak_values)
     )
-    best_candidate_ranks = np.full(n, -1)  # sentinels
+    best_candidate_ranks = np.full(n, n)  # sentinels
 
     clade_candidate_ids = np.arange(n)  # best-ranked taxon in clade
-    clade_mrca_ids = np.full(n, -1)  # sentinels
+    clade_mrca_ids = np.full(n, -1)  # sentinels, if no extant taxa
 
     for id_, ancestor_id in reversed_enumerate_jit(ancestor_ids):
         candidate_id = clade_candidate_ids[id_]
-        has_candidate = candidate_mask[candidate_id]
 
-        if has_candidate:  # take node as mrca with clade's candidate
+        if candidate_mask[candidate_id]:  # node is mrca with a candidate
             mrca_ids[id_] = id_
             mrca_values[id_, :num_fields] = trunk_distances[id_] + (
                 cherry_values[candidate_id] - cherry_values[id_]
@@ -100,8 +101,7 @@ def _sweep_up_clade_mrcas(
             _compare_mrcas(mrca_id, clade_mrca_ids[id_], mrca_values) <= 0
         ):
             clade_mrca_ids[id_] = mrca_id
-            if has_candidate:
-                best_candidate_ranks[id_] = ranks[candidate_id]
+            best_candidate_ranks[id_] = ranks[candidate_id]
 
         # pass up worst of extant taxa's best mrcas, for ancestors to match
         clade_mrca_id = clade_mrca_ids[id_]
@@ -123,13 +123,14 @@ def _sweep_down_best_candidate_ranks(
     mrca_values: np.ndarray,
     best_candidate_ranks: np.ndarray,
 ) -> np.ndarray:
-    """Implementation detail for `_alifestd_mask_persistence_fast_path`.
+    """Implementation detail for `_alifestd_mask_persistence_elite_fast_path`.
 
     Takes the rank of each node's best candidate within its clade, from
     `_sweep_up_clade_mrcas`, and drops those of nodes with a better mrca
     among their ancestors. Returns the rank of each node's own best
-    candidate, or else that of its nearest ancestor with one, or -1 if none.
+    candidate, or else that of its nearest ancestor with one, or n if none.
     """
+    n = len(ancestor_ids)
     lineage_mrca_ids = mrca_ids.copy()  # best mrca along node's lineage
     best_candidate_ranks = best_candidate_ranks.copy()
 
@@ -143,14 +144,14 @@ def _sweep_down_best_candidate_ranks(
         if has_better_ancestor:
             lineage_mrca_ids[id_] = ancestor_mrca_id
 
-        if has_better_ancestor or best_candidate_ranks[id_] == -1:  # pass down
+        if has_better_ancestor or best_candidate_ranks[id_] == n:  # pass down
             best_candidate_ranks[id_] = best_candidate_ranks[ancestor_id]
 
     return best_candidate_ranks
 
 
 @jit(nopython=True)
-def _alifestd_mask_persistence_fast_path(
+def _alifestd_mask_persistence_elite_fast_path(
     ancestor_ids: np.ndarray,
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
@@ -159,7 +160,7 @@ def _alifestd_mask_persistence_fast_path(
     trunk_distances: np.ndarray,  # from largest trunk values to node
     tiebreak_values: np.ndarray,
 ) -> np.ndarray:
-    """Implementation detail for `alifestd_mask_persistence_polars`.
+    """Implementation detail for `alifestd_mask_persistence_elite_polars`.
 
     Marks persisting candidates: for each extant taxon, the candidate at
     least distance via their mrca, with ties broken by tiebreak values.
@@ -180,7 +181,7 @@ def _alifestd_mask_persistence_fast_path(
 
 
 def _validate_values(selected: pl.DataFrame) -> None:
-    """Implementation detail for `alifestd_mask_persistence_polars`.
+    """Implementation detail for `alifestd_mask_persistence_elite_polars`.
 
     Raises NotImplementedError for null mask values; for non-numeric, null,
     or non-finite criterion values; and for cherry or trunk values that
@@ -211,7 +212,7 @@ def _validate_values(selected: pl.DataFrame) -> None:
             )
 
 
-def alifestd_mask_persistence_polars(
+def alifestd_mask_persistence_elite_polars(
     phylogeny_df: pl.DataFrame,
     *,
     candidate_mask: typing.Union[str, pl.Expr],
@@ -222,23 +223,24 @@ def alifestd_mask_persistence_polars(
     criterion_trunk: typing.Union[str, pl.Expr] = pl.struct(
         "origin_time", "node_depth"
     ),
-    mark_as: str = "alifestd_mask_persistence_polars",
+    mark_as: str = "alifestd_mask_persistence_elite_polars",
     criterion_tiebreak: typing.Union[str, pl.Expr] = pl.struct(
         pl.col("origin_time").max() - pl.col("origin_time"), "id"
     ),
 ) -> pl.DataFrame:
-    """Mark candidate taxa that are the closest relative, among candidates,
-    of at least one extant taxon.
+    """Mark persisting ancestors that are the closest relative ("elite"),
+    among designated candidates, of at least one extant taxon.
 
     Useful to identify which earlier-sampled taxa (candidates) have
-    lineages that persist among later-sampled taxa (extant). Candidates may
-    or may not be direct ancestors of extant taxa (e.g., inner nodes or
-    leaves).
+    lineages that persist among later-sampled taxa (extant). Depending on
+    available candidates, closest found relatives may not be direct
+    ancestors of extant taxa (e.g., for a reconstructed tree with all taxa
+    as leaves).
 
-    Distance between an extant taxon and a candidate is measured via their
-    most recent common ancestor (MRCA), as the trunk distance along the
-    extant taxon's lineage back to the MRCA, plus the cherry distance from
-    the MRCA out to the candidate:
+    Distance between an extant taxon and a candidate ancestor is measured
+    via their most recent common ancestor (MRCA), as the trunk distance
+    along the extant taxon's lineage back to the MRCA, plus the cherry
+    distance from the MRCA out to the candidate ancestor:
 
         distance = (criterion_trunk[extant] - criterion_trunk[mrca])
                  + (criterion_cherry[candidate] - criterion_cherry[mrca])
@@ -284,14 +286,14 @@ def alifestd_mask_persistence_polars(
         first field, and so on.
 
         Pass a constant, e.g., `pl.lit(0)`, to ignore trunk distance.
-    mark_as : str, default "alifestd_mask_persistence_polars"
+    mark_as : str, default "alifestd_mask_persistence_elite_polars"
         Column name for the boolean mask.
     criterion_tiebreak : str or polars.Expr, default pl.struct(pl.col("origin_time").max() - pl.col("origin_time"), "id")
         Column name or expression used to choose among candidates tied as
         an extant taxon's closest, taking the candidate with the lowest
         value. Values must be numeric and finite. If a struct, fields are
-        compared in order. Candidates also tied by `criterion_tiebreak`
-        value are all marked.
+        compared lexicographically. Candidates still tied by
+        `criterion_tiebreak` value are all marked.
 
         By default, takes the latest tied candidate by "origin_time", or
         the one with the lowest id (i.e., earliest ancestor) among equally
@@ -367,7 +369,7 @@ def alifestd_mask_persistence_polars(
     >>> candidate_mask = is_leaf & origin_time.is_between(40, 60)
     >>> extant_mask = is_leaf & (origin_time > 100)
     >>> persistence_df = alifestd_mark_leaves_polars(df).pipe(
-    ...     alifestd_mask_persistence_polars,
+    ...     alifestd_mask_persistence_elite_polars,
     ...     candidate_mask=candidate_mask,
     ...     extant_mask=extant_mask,
     ...     mark_as="is_persistent",
@@ -383,7 +385,7 @@ def alifestd_mask_persistence_polars(
     branch lengths:
 
     >>> persistence_df = alifestd_mark_leaves_polars(df).pipe(
-    ...     alifestd_mask_persistence_polars,
+    ...     alifestd_mask_persistence_elite_polars,
     ...     candidate_mask=candidate_mask,
     ...     extant_mask=extant_mask,
     ...     criterion_cherry=pl.lit(0),
@@ -395,7 +397,7 @@ def alifestd_mask_persistence_polars(
     candidates:
 
     >>> persistence_df = alifestd_mark_leaves_polars(df).pipe(
-    ...     alifestd_mask_persistence_polars,
+    ...     alifestd_mask_persistence_elite_polars,
     ...     candidate_mask=origin_time < 50,
     ...     extant_mask=extant_mask,
     ...     mark_as="is_persistent",
@@ -408,7 +410,7 @@ def alifestd_mask_persistence_polars(
     schema_names = phylogeny_df.lazy().collect_schema().names()
     if "ancestor_id" not in schema_names:
         raise NotImplementedError(
-            "alifestd_mask_persistence_polars only supports asexual phylogenies.",
+            "alifestd_mask_persistence_elite_polars only supports asexual phylogenies.",
         )
     if phylogeny_df.lazy().limit(1).collect().is_empty():
         return phylogeny_df.with_columns(
@@ -457,7 +459,7 @@ def alifestd_mask_persistence_polars(
         for v in (cherry_values, trunk_values)
     )
 
-    result = _alifestd_mask_persistence_fast_path(
+    result = _alifestd_mask_persistence_elite_fast_path(
         selected["ancestor_id"].to_numpy(),
         selected["candidate_mask"].to_numpy(),
         selected["extant_mask"].to_numpy(),
@@ -473,8 +475,8 @@ _raw_description = f"""\
 {os.path.basename(__file__)} | \
 (phyloframe v{get_phyloframe_version()}/joinem v{joinem.__version__})
 
-Mark candidate taxa that are the closest relative, among candidates, of at
-least one extant taxon.
+Mark persisting ancestors that are the closest relative ("elite"), among
+designated candidates, of at least one extant taxon.
 
 Useful to identify which earlier-sampled taxa (candidates) have lineages
 that persist among later-sampled taxa (extant).
@@ -531,7 +533,7 @@ def _create_parser() -> argparse.ArgumentParser:
     )
     parser = _add_parser_base(
         parser=parser,
-        dfcli_module="phyloframe.legacy._alifestd_mask_persistence_polars",
+        dfcli_module="phyloframe.legacy._alifestd_mask_persistence_elite_polars",
         dfcli_version=get_phyloframe_version(),
     )
     parser.add_argument(
@@ -580,11 +582,11 @@ def _create_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mark-as",
-        default="alifestd_mask_persistence_polars",
+        default="alifestd_mask_persistence_elite_polars",
         type=str,
         help=(
             "Column name for the boolean mask "
-            "(default: alifestd_mask_persistence_polars)."
+            "(default: alifestd_mask_persistence_elite_polars)."
         ),
     )
     parser.add_argument(
@@ -622,13 +624,13 @@ if __name__ == "__main__":
     }
 
     with log_context_duration(
-        "phyloframe.legacy._alifestd_mask_persistence_polars",
+        "phyloframe.legacy._alifestd_mask_persistence_elite_polars",
         logging.info,
     ):
         _run_dataframe_cli(
             base_parser=parser,
             output_dataframe_op=functools.partial(
-                alifestd_mask_persistence_polars,
+                alifestd_mask_persistence_elite_polars,
                 mark_as=args.mark_as,
                 **kwargs,
             ),

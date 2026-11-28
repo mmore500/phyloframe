@@ -8,7 +8,7 @@ from phyloframe.legacy import (
     alifestd_find_pair_distance_polars,
     alifestd_mark_leaves_polars,
     alifestd_mark_node_depth_polars,
-    alifestd_mask_persistence_polars,
+    alifestd_mask_persistence_elite_polars,
     alifestd_prune_extinct_lineages_polars,
 )
 
@@ -75,7 +75,7 @@ def _mark(
     **kwargs,
 ) -> typing.List[int]:
     """Ids of taxa marked, with masks given as lists of ids."""
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         phylogeny_df,
         candidate_mask=pl.col("id").is_in(candidate_ids),
         extant_mask=pl.col("id").is_in(extant_ids),
@@ -98,21 +98,21 @@ def test_empty(apply: typing.Callable):
         ),
     )
     res = (
-        alifestd_mask_persistence_polars(
+        alifestd_mask_persistence_elite_polars(
             df_pl, candidate_mask="is_leaf", extant_mask="is_leaf"
         )
         .lazy()
         .collect()
     )
     assert res.is_empty()
-    assert "alifestd_mask_persistence_polars" in res.columns
+    assert "alifestd_mask_persistence_elite_polars" in res.columns
 
 
 @apply_params
 def test_simple(apply: typing.Callable):
     df_pl = _make_tree()
     res = (
-        alifestd_mask_persistence_polars(
+        alifestd_mask_persistence_elite_polars(
             apply(df_pl),
             candidate_mask=pl.col("is_leaf")
             & pl.col("origin_time").is_between(3, 4),
@@ -133,10 +133,12 @@ def test_mask_column_names():
         is_candidate=pl.col("id").is_in([4, 5, 8]),
         is_extant=pl.col("id").is_in([6, 7]),
     )
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         df_pl, candidate_mask="is_candidate", extant_mask="is_extant"
     )
-    assert res["alifestd_mask_persistence_polars"].arg_true().to_list() == [
+    assert res[
+        "alifestd_mask_persistence_elite_polars"
+    ].arg_true().to_list() == [
         5,
         8,
     ]
@@ -231,7 +233,7 @@ def test_inner_nodes():
 
 def test_inner_node_candidates_before_time():
     # among all taxa before time 49, node 2 is the latest ancestor of leaf 4
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         _make_comb(),
         candidate_mask=pl.col("origin_time") < 49,
         extant_mask=pl.col("id") == 4,
@@ -260,9 +262,9 @@ def test_inner_node_candidates_before_time_tied():
         mark_as="m",
         criterion_tiebreak=pl.lit(0),
     )
-    res = alifestd_mask_persistence_polars(df_pl, **kwargs)
+    res = alifestd_mask_persistence_elite_polars(df_pl, **kwargs)
     assert res["m"].arg_true().to_list() == [2]
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         df_pl,
         criterion_cherry="origin_time",
         criterion_trunk="origin_time",
@@ -289,7 +291,7 @@ def test_default_node_depth(
     )
     if node_depth is not None:
         df_pl = df_pl.with_columns(node_depth=pl.Series(node_depth))
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         df_pl,
         candidate_mask=pl.col("id").is_in([4, 8]),
         extant_mask=pl.col("id") == 7,
@@ -349,7 +351,7 @@ def test_inner_node_candidates_before_time_marks_latest_ancestors(seed: int):
             if origin_times[id_] < time:
                 expected.add(id_)
 
-        res = alifestd_mask_persistence_polars(
+        res = alifestd_mask_persistence_elite_polars(
             df_pl,
             candidate_mask=pl.col("origin_time") < time,
             extant_mask=extant_mask,
@@ -412,10 +414,10 @@ def test_default_tiebreak_marks_one_per_extant(
         criterion_cherry=criterion_cherry,
         mark_as="m",
     )
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         df_pl, extant_mask="is_extant", **kwargs
     )
-    res_all = alifestd_mask_persistence_polars(
+    res_all = alifestd_mask_persistence_elite_polars(
         df_pl,
         criterion_tiebreak=pl.lit(0),
         extant_mask="is_extant",
@@ -425,10 +427,10 @@ def test_default_tiebreak_marks_one_per_extant(
     num_tied = []
     for extant_id in df_pl["is_extant"].arg_true():
         extant_mask = pl.col("id") == extant_id
-        res = alifestd_mask_persistence_polars(
+        res = alifestd_mask_persistence_elite_polars(
             df_pl, extant_mask=extant_mask, **kwargs
         )
-        res_all = alifestd_mask_persistence_polars(
+        res_all = alifestd_mask_persistence_elite_polars(
             df_pl,
             criterion_tiebreak=pl.lit(0),
             extant_mask=extant_mask,
@@ -441,7 +443,7 @@ def test_default_tiebreak_marks_one_per_extant(
 
 
 def test_prune_extinct_lineages():
-    res = alifestd_mask_persistence_polars(
+    res = alifestd_mask_persistence_elite_polars(
         _make_tree(),
         candidate_mask=pl.col("id").is_in([4, 5, 8]),
         extant_mask=pl.col("id").is_in([6, 7]),
@@ -465,7 +467,7 @@ def test_unsupported_values_raise(kwargs: dict):
     # cases are tested in full for _validate_values
     kwargs = dict(candidate_mask="is_leaf", extant_mask="is_leaf") | kwargs
     with pytest.raises(NotImplementedError):
-        alifestd_mask_persistence_polars(_make_tree(), **kwargs)
+        alifestd_mask_persistence_elite_polars(_make_tree(), **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -482,7 +484,7 @@ def test_invalid_criterion_raises(criteria: dict):
         {"id": [0, 1, 2], "ancestor_id": [0, 0, 0], "origin_time": [0, 1, 1]}
     )
     with pytest.raises(pl.exceptions.ColumnNotFoundError):
-        alifestd_mask_persistence_polars(
+        alifestd_mask_persistence_elite_polars(
             df_pl,
             candidate_mask=pl.lit(True),
             extant_mask=pl.lit(True),
@@ -517,6 +519,6 @@ def test_invalid_criterion_raises(criteria: dict):
 )
 def test_not_working_format_raises(df_pl: pl.DataFrame):
     with pytest.raises(NotImplementedError):
-        alifestd_mask_persistence_polars(
+        alifestd_mask_persistence_elite_polars(
             df_pl, candidate_mask=pl.lit(True), extant_mask=pl.lit(True)
         )

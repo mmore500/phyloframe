@@ -5,14 +5,14 @@ import pandas as pd
 import polars as pl
 import pytest
 
-from phyloframe.legacy import alifestd_mask_persistence_polars
-from phyloframe.legacy._alifestd_mask_persistence_polars import (
+from phyloframe.legacy import alifestd_mask_persistence_elite_polars
+from phyloframe.legacy._alifestd_mask_persistence_elite_polars import (
     _create_parser,
 )
 
 assets = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
-MODULE = "phyloframe.legacy._alifestd_mask_persistence_polars"
+MODULE = "phyloframe.legacy._alifestd_mask_persistence_elite_polars"
 
 
 CANDIDATE_MASK = 'pl.col("origin_time").is_between(1000, 2000)'
@@ -25,7 +25,7 @@ def input_csv():
 
 
 def _expected(input_csv: str, **kwargs) -> pl.Series:
-    return alifestd_mask_persistence_polars(
+    return alifestd_mask_persistence_elite_polars(
         pl.read_csv(input_csv),
         candidate_mask=pl.col("origin_time").is_between(1000, 2000),
         extant_mask=pl.col("origin_time") >= 3000,
@@ -85,7 +85,7 @@ def test_cli(input_csv, ext, tmp_path):
         if ext == ".csv"
         else pd.read_parquet(output_file)
     )
-    col = "alifestd_mask_persistence_polars"
+    col = "alifestd_mask_persistence_elite_polars"
     expected = _expected(input_csv)
     assert result_df[col].tolist() == expected.to_list()
     assert expected.any()
@@ -150,6 +150,6 @@ def test_cli_criterion_constant(name, input_csv, tmp_path):
         input=input_csv.encode(),
     )
     expected = _expected(input_csv, **{name: pl.lit(0)})
-    col = "alifestd_mask_persistence_polars"
+    col = "alifestd_mask_persistence_elite_polars"
     assert pd.read_csv(output_file)[col].tolist() == expected.to_list()
     assert expected.any()
