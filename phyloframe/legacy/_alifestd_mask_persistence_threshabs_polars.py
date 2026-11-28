@@ -110,6 +110,9 @@ def alifestd_mask_persistence_threshabs_polars(
 
     Notes
     -----
+    Multiple threshold criteria may be combined, e.g., via `&` or `|`
+    operators on resulting masks.
+
     Marking generalizes the persistence filter of the MODES toolbox, which
     keeps taxa at one time point with descendants a filter length later
     (Dolson et al., 2019), to support reconstructed or otherwise incomplete
