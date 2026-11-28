@@ -200,6 +200,7 @@ def alifestd_mask_persistence_threshabs_polars(
     )
 
     criterion = pl.col("criterion")
+    # no mrca case filtered below
     distance = criterion - criterion.gather(mrca_ids.clip(0))
     result = selected.select(
         pl.col("candidate_mask") & (mrca_ids != -1) & (distance <= thresh),
