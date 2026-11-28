@@ -65,11 +65,11 @@ def _sweep_up_clade_mrcas(
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
     # ranked by cherry, then tiebreak, criterion values, so that the
-    # best-ranked candidate in a clade is the closest via its root
+    # best-ranked candidate in a clade is the closest via its root...
     candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
     # largest trunk values less node's, i.e., trunk distance to node from
-    # any extant taxon below (offset by shared constant RE signedness)
+    # any extant taxon below (offset by shared constant RE signedness)...
     trunk_distances: np.ndarray,
     tiebreak_ranks: np.ndarray,
 ) -> typing.Tuple[
@@ -190,11 +190,11 @@ def _alifestd_mask_persistence_elite_fast_path(
     candidate_mask: np.ndarray,
     extant_mask: np.ndarray,
     # ranked by cherry, then tiebreak, criterion values, so that the
-    # best-ranked candidate in a clade is the closest via its root
+    # best-ranked candidate in a clade is the closest via its root...
     candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
     # largest trunk values less node's, i.e., trunk distance to node from
-    # any extant taxon below (offset by shared constant RE signedness)
+    # any extant taxon below (offset by shared constant RE signedness)...
     trunk_distances: np.ndarray,
     tiebreak_ranks: np.ndarray,
 ) -> np.ndarray:
