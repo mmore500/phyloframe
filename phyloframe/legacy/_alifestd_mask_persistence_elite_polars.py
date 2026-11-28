@@ -124,7 +124,7 @@ def _sweep_up_clade_mrcas(
 
         # each extant taxon in clade has a best mrca so far; to be better mrca
         # for any of them, an ancestor must match or beat the easiest of
-        # these to beat (i.e., the worst), so only that one is passed up
+        # these to beat (i.e., the worst), so only that mrca id is passed up
         clade_mrca_id = clade_mrca_ids[id_]
         ancestor_mrca_id = clade_mrca_ids[ancestor_id]
         if _compare_mrcas(clade_mrca_id, ancestor_mrca_id, mrca_values) == 1:
