@@ -315,6 +315,26 @@ def test_large_integer_origin_time():
     assert _mark(df_pl, [7, 8], [4], **kwargs) == [7, 8]
 
 
+def test_large_integer_distance_with_float_tiebreak():
+    # 0 -- 1 -- 2
+    # |    +--- 3
+    # +-------- 4
+    # leaf 3 is closer to leaf 2 than leaf 4 is, by less than floats resolve
+    df_pl = pl.DataFrame(
+        {
+            "id": range(5),
+            "ancestor_id": [0, 0, 1, 1, 0],
+            "origin_time": [0, 1, 2, 2**53 + 3, 2**53 + 2],
+        },
+    )
+    kwargs = dict(
+        criterion_cherry="origin_time", criterion_trunk="origin_time"
+    )
+    for criterion_tiebreak in pl.lit(0), pl.lit(0.5):
+        kwargs["criterion_tiebreak"] = criterion_tiebreak
+        assert _mark(df_pl, [3, 4], [2], **kwargs) == [3]
+
+
 def test_datetime_origin_time():
     df_pl = _make_tree().with_columns(
         origin_time=pl.datetime(2020, 1, 1)

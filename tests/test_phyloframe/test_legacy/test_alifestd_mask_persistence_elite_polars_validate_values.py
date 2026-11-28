@@ -13,6 +13,7 @@ _CRITERIA = ("criterion_cherry", "criterion_trunk", "criterion_tiebreak")
 def _make_selected(**kwargs) -> pl.DataFrame:
     return pl.DataFrame(
         {
+            "id": [0, 1, 2],
             "ancestor_id": [0, 0, 1],
             "candidate_mask": [False, True, True],
             "extant_mask": [True, False, True],

@@ -20,6 +20,9 @@ from .._auxlib._reversed_enumerate import reversed_enumerate_jit
 from ._alifestd_has_contiguous_ids_polars import (
     alifestd_has_contiguous_ids_polars,
 )
+from ._alifestd_is_chronologically_ordered_polars import (
+    alifestd_is_chronologically_ordered_polars,
+)
 from ._alifestd_is_topologically_sorted_polars import (
     alifestd_is_topologically_sorted_polars,
 )
@@ -55,7 +58,7 @@ def _sweep_up_clade_mrcas(
     candidate_ranks: np.ndarray,  # by cherry then tiebreak values
     cherry_values: np.ndarray,
     trunk_distances: np.ndarray,  # from largest trunk values to node
-    tiebreak_values: np.ndarray,
+    tiebreak_ranks: np.ndarray,
 ) -> typing.Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Implementation detail for `_alifestd_mask_persistence_elite_fast_path`.
 
@@ -65,12 +68,12 @@ def _sweep_up_clade_mrcas(
 
     Returns three arrays, containing for each node:
 
-    - the node's id, or n if its clade contains no persisted ancestor
+    - the node's id, or n if its clade contains no persisting ancestor
       candidates;
     - distance via the node to its clade's best-ranked candidate, followed
-      by that candidate's tiebreak values, as columns compared in order; and
-    - the rank of its clade's best-ranked candidate if the node is such a
-      best mrca, or else n.
+      by that candidate's tiebreak rank, as columns compared in order; and
+    - the rank of its clade's best-ranked candidate persisting ancestor if
+      the node is such a best mrca, or else n.
     """
     n = len(ancestor_ids)
     num_fields = cherry_values.shape[1]
@@ -78,7 +81,7 @@ def _sweep_up_clade_mrcas(
 
     mrca_ids = np.full(n, n)  # sentinels
     mrca_values = np.column_stack(
-        (trunk_distances + cherry_values, tiebreak_values)
+        (trunk_distances + cherry_values, tiebreak_ranks)
     )
     best_candidate_ranks = np.full(n, n)  # sentinels
 
@@ -93,7 +96,7 @@ def _sweep_up_clade_mrcas(
             mrca_values[id_, :num_fields] = trunk_distances[id_] + (
                 cherry_values[candidate_id] - cherry_values[id_]
             )
-            mrca_values[id_, num_fields:] = tiebreak_values[candidate_id]
+            mrca_values[id_, num_fields] = tiebreak_ranks[candidate_id]
 
         # node is best mrca so far for itself or an extant taxon below
         mrca_id = mrca_ids[id_]
@@ -158,7 +161,7 @@ def _alifestd_mask_persistence_elite_fast_path(
     candidate_ranks: np.ndarray,  # by cherry then tiebreak values
     cherry_values: np.ndarray,
     trunk_distances: np.ndarray,  # from largest trunk values to node
-    tiebreak_values: np.ndarray,
+    tiebreak_ranks: np.ndarray,
 ) -> np.ndarray:
     """Implementation detail for `alifestd_mask_persistence_elite_polars`.
 
@@ -172,7 +175,7 @@ def _alifestd_mask_persistence_elite_fast_path(
         candidate_ranks,
         cherry_values,
         trunk_distances,
-        tiebreak_values,
+        tiebreak_ranks,
     )
     best_candidate_ranks = _sweep_down_best_candidate_ranks(
         ancestor_ids, mrca_ids, mrca_values, best_candidate_ranks
@@ -189,26 +192,29 @@ def _validate_values(selected: pl.DataFrame) -> None:
     """
     for name in "candidate_mask", "extant_mask":
         if selected[name].has_nulls():
-            raise NotImplementedError(f"null {name} values not supported")
+            raise NotImplementedError(f"null {name} values not yet supported")
 
     is_finite = pl.all().is_finite().fill_null(False)
-    is_decreasing = pl.all() < pl.all().gather(selected["ancestor_id"])
     for name in "criterion_cherry", "criterion_trunk", "criterion_tiebreak":
         fields = selected.select(name).unnest(cs.struct())  # column per field
         if not all(dtype.is_numeric() for dtype in fields.dtypes):
             raise NotImplementedError(
-                f"non-numeric {name} values not supported",
+                f"non-numeric {name} values not yet supported",
             )
         if not all(fields.select(is_finite.all()).row(0)):
             raise NotImplementedError(
-                f"null or non-finite {name} values not supported",
+                f"null or non-finite {name} values not yet supported",
             )
-        if name != "criterion_tiebreak" and any(
-            fields.select(is_decreasing.any()).row(0)
-        ):
+        is_ordered = (
+            alifestd_is_chronologically_ordered_polars(
+                selected.select("id", "ancestor_id", origin_time=field),
+            )
+            for field in fields
+        )
+        if name != "criterion_tiebreak" and not all(is_ordered):
             raise NotImplementedError(
                 f"{name} values decreasing from ancestor to descendant "
-                "not supported",
+                "not yet supported",
             )
 
 
@@ -326,6 +332,9 @@ def alifestd_mask_persistence_elite_polars(
         Calculates distance between a single pair of taxa.
     alifestd_mark_sample_tips_lineage_polars :
         Marks leaves closest to the lineage of a single target leaf.
+    alifestd_mask_persistence_thresh_polars :
+        Marks all candidates within a threshold distance of an extant
+        taxon's lineage.
     alifestd_prune_extinct_lineages_polars :
         Drops taxa without marked descendants, e.g., pass `mark_as` column
         as `criterion` to keep only lineages of marked candidates.
@@ -338,19 +347,19 @@ def alifestd_mask_persistence_elite_polars(
     - to mark by total distance: count both (default), in elapsed time as
       in `alifestd_find_pair_distance_polars`;
     - to mark by most recent common ancestor, whatever candidates' own
-      branch lengths: pass constant `criterion_cherry`, so that all
+      branch lengths: pass `criterion_cherry=pl.lit(0)`, so that all
       candidates sharing an extant taxon's most recent common ancestor with
       any candidate tie, and are chosen among by `criterion_tiebreak`; and
     - to mark by how far candidates sit from an extant taxon's lineage,
-      however long ago they diverged from it: pass constant
-      `criterion_trunk`.
+      however long ago they diverged from it: pass
+      `criterion_trunk=pl.lit(0)`.
 
     Column "node_depth" is calculated if not present in `phylogeny_df`; see
     `alifestd_mark_node_depth_polars`.
 
-    Marking generalizes the persistence filter of the MODES toolbox (Dolson
-    et al., 2019), which keeps taxa at one time point with descendants a
-    filter length later, to support reconstructed or otherwise incomplete
+    Marking generalizes the persistence filter of the MODES toolbox, which
+    keeps taxa at one time point with descendants a filter length later
+    (Dolson et al., 2019), to support reconstructed or otherwise incomplete
     ancestry trees.
 
     References
@@ -430,13 +439,16 @@ def alifestd_mask_persistence_elite_polars(
     candidate_rank = pl.struct(
         cherry=criterion_cherry, tiebreak=criterion_tiebreak
     ).rank("dense")
+    tiebreak_rank = pl.struct(tiebreak=criterion_tiebreak).rank("dense")
     selected = (
         selected.lazy()
         .select(
+            "id",
             "ancestor_id",
             candidate_mask=candidate_mask,
             extant_mask=extant_mask,
             candidate_rank=(candidate_rank - 1).cast(pl.Int64),
+            tiebreak_rank=tiebreak_rank.cast(pl.Int64),
             criterion_cherry=criterion_cherry,
             criterion_trunk=criterion_trunk,
             criterion_tiebreak=criterion_tiebreak,
@@ -448,9 +460,9 @@ def alifestd_mask_persistence_elite_polars(
     _validate_values(selected)
 
     # a row per taxon and a column per struct field
-    cherry_values, trunk_values, tiebreak_values = (
+    cherry_values, trunk_values = (
         values.to_numpy().reshape(len(selected), -1)
-        for values in selected.select("^criterion_.*$")
+        for values in selected.select("criterion_cherry", "criterion_trunk")
     )
     # zero pad, so fields beyond the other criterion's are not counted for it
     num_fields = max(cherry_values.shape[1], trunk_values.shape[1])
@@ -466,7 +478,7 @@ def alifestd_mask_persistence_elite_polars(
         selected["candidate_rank"].to_numpy(),
         cherry_values,
         trunk_values.max(axis=0) - trunk_values,
-        tiebreak_values,
+        selected["tiebreak_rank"].to_numpy(),  # as rank, to avoid casting
     )
     return phylogeny_df.with_columns(pl.Series(name=mark_as, values=result))
 
@@ -517,6 +529,10 @@ See Also
 ========
 phyloframe.legacy._alifestd_mark_leaves_polars :
     Adds `is_leaf` column, e.g., to define mask columns.
+
+phyloframe.legacy._alifestd_mask_persistence_thresh_polars :
+    Marks all candidates within a threshold distance of an extant taxon's
+    lineage.
 
 phyloframe.legacy._alifestd_prune_extinct_lineages_polars :
     Drops taxa without marked descendants, e.g., pass `--mark-as` column as
