@@ -70,14 +70,16 @@ def _sweep_up_clade_mrcas(
 
     - the node's id, or n if its clade contains no persisting ancestor
       candidates;
-    - distance via the node to its clade's best-ranked candidate, followed
-      by that candidate's tiebreak rank, as columns compared in order; and
+    - distance via the node to its clade's best-ranked persisting ancestor
+      candidate, followed by that candidate's tiebreak rank, as columns
+      compared in order; and
     - the rank of its clade's best-ranked candidate persisting ancestor if
       the node is such a best mrca, or else n.
     """
     n = len(ancestor_ids)
     num_fields = cherry_values.shape[1]
-    ranks = np.where(candidate_mask, candidate_ranks, n)  # n sentinel
+    # n is sentinel, for non-candidates
+    candidate_ranks = np.where(candidate_mask, candidate_ranks, n)
 
     mrca_ids = np.full(n, n)  # sentinels
     mrca_values = np.column_stack(
@@ -91,7 +93,8 @@ def _sweep_up_clade_mrcas(
     for id_, ancestor_id in reversed_enumerate_jit(ancestor_ids):
         candidate_id = clade_candidate_ids[id_]
 
-        if candidate_mask[candidate_id]:  # node is mrca with a candidate
+        # node is mrca of extant taxon and candidate persisting ancestor
+        if candidate_mask[candidate_id]:
             mrca_ids[id_] = id_
             mrca_values[id_, :num_fields] = trunk_distances[id_] + (
                 cherry_values[candidate_id] - cherry_values[id_]
@@ -104,7 +107,7 @@ def _sweep_up_clade_mrcas(
             _compare_mrcas(mrca_id, clade_mrca_ids[id_], mrca_values) <= 0
         ):
             clade_mrca_ids[id_] = mrca_id
-            best_candidate_ranks[id_] = ranks[candidate_id]
+            best_candidate_ranks[id_] = candidate_ranks[candidate_id]
 
         # pass up worst of extant taxa's best mrcas, for ancestors to match
         clade_mrca_id = clade_mrca_ids[id_]
@@ -113,7 +116,8 @@ def _sweep_up_clade_mrcas(
             clade_mrca_ids[ancestor_id] = clade_mrca_id
 
         # pass up best-ranked candidate
-        if ranks[candidate_id] < ranks[clade_candidate_ids[ancestor_id]]:
+        candidate_rank = candidate_ranks[candidate_id]
+        if candidate_rank < candidate_ranks[clade_candidate_ids[ancestor_id]]:
             clade_candidate_ids[ancestor_id] = candidate_id
 
     return mrca_ids, mrca_values, best_candidate_ranks
@@ -128,10 +132,14 @@ def _sweep_down_best_candidate_ranks(
 ) -> np.ndarray:
     """Implementation detail for `_alifestd_mask_persistence_elite_fast_path`.
 
-    Takes the rank of each node's best candidate within its clade, from
-    `_sweep_up_clade_mrcas`, and drops those of nodes with a better mrca
-    among their ancestors. Returns the rank of each node's own best
-    candidate, or else that of its nearest ancestor with one, or n if none.
+    Takes, from `_sweep_up_clade_mrcas`, the rank by cherry then tiebreak
+    values of the best candidate persisting ancestor in each node's clade,
+    where the node is the best mrca in its clade for an extant taxon.
+
+    Clears the ranks of nodes with a better mrca among their ancestors, and
+    passes remaining ranks down through each node's clade, to reach the
+    candidates they belong to. Returns the rank reaching each node, or n if
+    none.
     """
     n = len(ancestor_ids)
     lineage_mrca_ids = mrca_ids.copy()  # best mrca along node's lineage
@@ -237,11 +245,11 @@ def alifestd_mask_persistence_elite_polars(
     """Mark persisting ancestors that are the closest relative ("elite"),
     among designated candidates, of at least one extant taxon.
 
-    Useful to identify which earlier-sampled taxa (candidates) have
-    lineages that persist among later-sampled taxa (extant). Depending on
-    available candidates, closest found relatives may not be direct
-    ancestors of extant taxa (e.g., for a reconstructed tree with all taxa
-    as leaves).
+    Useful to identify which earlier-sampled taxa (candidate persisting
+    ancestors) have lineages that persist among later-sampled taxa (extant).
+    Depending on available candidates, closest found relatives may not be
+    direct ancestors of extant taxa (e.g., for a reconstructed tree with all
+    taxa as leaves).
 
     Distance between an extant taxon and a candidate ancestor is measured
     via their most recent common ancestor (MRCA), as the trunk distance
@@ -317,8 +325,6 @@ def alifestd_mask_persistence_elite_polars(
         non-numeric, or non-finite, or if `criterion_cherry` or
         `criterion_trunk` values decrease from ancestor to descendant (see
         `alifestd_coerce_chronological_consistency_polars`).
-    polars.exceptions.ColumnNotFoundError
-        If a mask or criterion uses a column not in `phylogeny_df`.
 
     Returns
     -------
@@ -341,18 +347,17 @@ def alifestd_mask_persistence_elite_polars(
 
     Notes
     -----
-    Which candidates are closest depends on how trunk and cherry distances
-    are counted:
+    Which persisting ancestor candidates are chosen depends on how trunk and
+    cherry distances are counted:
 
-    - to mark by total distance: count both (default), in elapsed time as
-      in `alifestd_find_pair_distance_polars`;
-    - to mark by most recent common ancestor, whatever candidates' own
-      branch lengths: pass `criterion_cherry=pl.lit(0)`, so that all
-      candidates sharing an extant taxon's most recent common ancestor with
-      any candidate tie, and are chosen among by `criterion_tiebreak`; and
-    - to mark by how far candidates sit from an extant taxon's lineage,
-      however long ago they diverged from it: pass
-      `criterion_trunk=pl.lit(0)`.
+    - to choose by patristic distance: count both (default), in elapsed
+      time as in `alifestd_find_pair_distance_polars`;
+    - to choose only by distance to most recent common ancestor: pass
+      `criterion_cherry=pl.lit(0)`, so that all candidates sharing an extant
+      taxon's most recent common ancestor with any candidate tie, and are
+      chosen among by `criterion_tiebreak`; and
+    - to choose only by divergence from extant taxon's lineage (i.e.,
+      non-shared ancestry): pass `criterion_trunk=pl.lit(0)`.
 
     Column "node_depth" is calculated if not present in `phylogeny_df`; see
     `alifestd_mark_node_depth_polars`.
