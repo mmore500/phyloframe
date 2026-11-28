@@ -335,6 +335,16 @@ def test_large_integer_distance_with_float_tiebreak():
         assert _mark(df_pl, [3, 4], [2], **kwargs) == [3]
 
 
+@pytest.mark.parametrize("dtype", [pl.Float32, pl.Float64])
+def test_float_origin_time(dtype: type):
+    df_pl = _make_tree().with_columns(pl.col("origin_time").cast(dtype))
+    criteria = dict(
+        criterion_cherry="origin_time", criterion_trunk="origin_time"
+    )
+    assert _mark(df_pl, [4, 5, 8], [6, 7]) == [5, 8]
+    assert _mark(df_pl, [4, 5, 8], [6, 7], **criteria) == [5, 8]
+
+
 def test_datetime_origin_time():
     df_pl = _make_tree().with_columns(
         origin_time=pl.datetime(2020, 1, 1)

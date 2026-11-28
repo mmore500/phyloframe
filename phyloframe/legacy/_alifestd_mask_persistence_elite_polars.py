@@ -203,6 +203,10 @@ def _alifestd_mask_persistence_elite_fast_path(
 
 def _validate_values(selected: pl.DataFrame) -> None:
     """Implementation detail for `alifestd_mask_persistence_elite_polars`."""
+    if len(selected) >= 2**53:  # pragma: no cover
+        # ranks may be held as doubles
+        raise NotImplementedError("2**53 or more taxa not yet supported")
+
     for name in "candidate_mask", "extant_mask":
         if selected[name].has_nulls():
             raise NotImplementedError(f"null {name} values not yet supported")
@@ -217,15 +221,6 @@ def _validate_values(selected: pl.DataFrame) -> None:
         if not all(fields.select(is_finite.all()).row(0)):
             raise NotImplementedError(
                 f"null or non-finite {name} values not yet supported",
-            )
-        if (  # ranks are held as floats alongside float distances
-            name != "criterion_tiebreak"
-            and any(dtype.is_float() for dtype in fields.dtypes)
-            and len(selected) >= 2**53
-        ):  # pragma: no cover
-            raise NotImplementedError(
-                f"2**53 or more taxa with float {name} values "
-                "not yet supported",
             )
         is_ordered = (
             alifestd_is_chronologically_ordered_polars(
@@ -483,10 +478,12 @@ def alifestd_mask_persistence_elite_polars(
         values.to_numpy().reshape(len(selected), -1)
         for values in selected.select("criterion_cherry", "criterion_trunk")
     )
-    # zero pad cherry and trunk fields to equal width
+    # zero pad cherry and trunk fields to equal width, with floats as double
     num_fields = max(cherry_values.shape[1], trunk_values.shape[1])
     cherry_values, trunk_values = (
-        np.pad(v, [(0, 0), (0, num_fields - v.shape[1])])
+        np.pad(v, [(0, 0), (0, num_fields - v.shape[1])]).astype(
+            np.float64 if v.dtype.kind == "f" else v.dtype,
+        )
         for v in (cherry_values, trunk_values)
     )
 
