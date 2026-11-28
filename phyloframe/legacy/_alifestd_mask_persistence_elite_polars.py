@@ -69,9 +69,8 @@ def _sweep_up_clade_mrcas(
     # to any extant taxon having that root as their mrca)
     candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
-    # largest trunk values less node's, i.e., trunk distance to node from
-    # any extant taxon below (offset by a constant shared among the taxon's
-    # ancestors, taken from largest values so unsigned dtypes don't wrap)
+    # trunk distance to node, measured from largest trunk values instead of
+    # each extant taxon's own (shared offset, non-negative if unsigned)
     trunk_distances: np.ndarray,
     tiebreak_ranks: np.ndarray,
 ) -> typing.Tuple[
@@ -196,9 +195,8 @@ def _alifestd_mask_persistence_elite_fast_path(
     # to any extant taxon having that root as their mrca)
     candidate_ranks_cherry: np.ndarray,
     cherry_values: np.ndarray,
-    # largest trunk values less node's, i.e., trunk distance to node from
-    # any extant taxon below (offset by a constant shared among the taxon's
-    # ancestors, taken from largest values so unsigned dtypes don't wrap)
+    # trunk distance to node, measured from largest trunk values instead of
+    # each extant taxon's own (shared offset, non-negative if unsigned)
     trunk_distances: np.ndarray,
     tiebreak_ranks: np.ndarray,
 ) -> np.ndarray:
