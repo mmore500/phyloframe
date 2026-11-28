@@ -203,10 +203,6 @@ def _alifestd_mask_persistence_elite_fast_path(
 
 def _validate_values(selected: pl.DataFrame) -> None:
     """Implementation detail for `alifestd_mask_persistence_elite_polars`."""
-    if len(selected) >= 2**53:  # pragma: no cover
-        # ranks may be held as floats
-        raise NotImplementedError("2**53 or more taxa not yet supported")
-
     for name in "candidate_mask", "extant_mask":
         if selected[name].has_nulls():
             raise NotImplementedError(f"null {name} values not yet supported")
@@ -221,6 +217,15 @@ def _validate_values(selected: pl.DataFrame) -> None:
         if not all(fields.select(is_finite.all()).row(0)):
             raise NotImplementedError(
                 f"null or non-finite {name} values not yet supported",
+            )
+        if (  # ranks are held as floats alongside float distances
+            name != "criterion_tiebreak"
+            and any(dtype.is_float() for dtype in fields.dtypes)
+            and len(selected) >= 2**53
+        ):  # pragma: no cover
+            raise NotImplementedError(
+                f"2**53 or more taxa with float {name} values "
+                "not yet supported",
             )
         is_ordered = (
             alifestd_is_chronologically_ordered_polars(
