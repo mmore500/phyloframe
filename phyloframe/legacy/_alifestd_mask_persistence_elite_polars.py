@@ -342,9 +342,10 @@ def alifestd_mask_persistence_elite_polars(
 
         Pass a constant, e.g., `pl.lit(0)`, to mark all tied candidates.
 
-        To account for ties among candidates equally distant from an
-        extant taxon, a tiebreak taking the candidate most closely related
-        to any extant taxon is recommended (see Examples).
+        To consolidate marked persisting lineages in the case of ties among
+        candidates equally distant from an extant taxon, a tiebreak taking
+        the candidate most closely related to any extant taxon is
+        recommended (see Examples).
 
     Raises
     ------
@@ -438,9 +439,11 @@ def alifestd_mask_persistence_elite_polars(
     ...     mark_as="is_persistent",
     ... )
 
-    To account for ties among candidates equally distant from an extant
-    taxon, it is recommended to break ties in favor of the candidate most
-    closely related to any extant taxon. For example, by elapsed time, in
+    To consolidate marked persisting lineages in the case of ties among
+    candidates equally distant from an extant taxon, it is recommended to
+    break ties in favor of the candidate most closely related to any extant
+    taxon. For example, consider candidates A and B for extant taxa X and
+    R, with internal nodes q, r, and s:
 
               s
              / \
@@ -450,10 +453,10 @@ def alifestd_mask_persistence_elite_polars(
          /   / \
         A   B   R
 
-    with candidates A and B and extant taxa X and R, candidates A and B
-    are equivalent matches for X, equally distant via root s. By default,
-    X marks A (by lowest id), in addition to B, marked by R. Taking B for
-    X instead marks only B, a closest match for both X and R.
+    By elapsed time, A and B are equivalent matches for X, equally distant
+    via root s. By default, X marks A (by lowest id), in addition to B,
+    marked by R. Taking B for X instead marks only B, a shared closest
+    match for both X and R.
 
     First, mark the origin time and node depth of each taxon's nearest
     ancestor (self included) with an extant taxon in its clade:
@@ -480,8 +483,9 @@ def alifestd_mask_persistence_elite_polars(
     ...     )
     ... )
 
-    Then, take the tied candidate where that ancestor is latest, or
-    deepest among those at the same origin time:
+    Then, take the tied candidate where that ancestor is latest, using
+    node depth to order ancestors at the same origin time (i.e., along
+    zero-length branches):
 
     >>> time_of = pl.col("extant_mrca_time_of")
     >>> node_depth = pl.col("extant_mrca_node_depth")
