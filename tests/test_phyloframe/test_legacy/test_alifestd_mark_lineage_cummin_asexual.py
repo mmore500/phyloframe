@@ -192,3 +192,25 @@ def test_no_skipna_propagates(reverse: bool, expected: list):
         df, "v", reverse=reverse, skipna=False
     )
     np.testing.assert_array_equal(res["lineage_cummin"], expected)
+
+
+@pytest.mark.parametrize("dtype", ["int32", "uint32", "uint64"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_id_dtype(dtype: str, reverse: bool):
+    df = pd.DataFrame(
+        {
+            "id": [0, 1, 2, 3, 4],
+            "ancestor_id": [0, 0, 0, 1, 1],
+            "v": [2.0, 5.0, 1.0, 3.0, 8.0],
+        }
+    )
+    expected = alifestd_mark_lineage_cummin_asexual(df, "v", reverse=reverse)
+    res = alifestd_mark_lineage_cummin_asexual(
+        df.astype({"id": dtype, "ancestor_id": dtype}),
+        "v",
+        reverse=reverse,
+    )
+    assert (
+        res["lineage_cummin"].tolist() == expected["lineage_cummin"].tolist()
+    )
+    assert res["lineage_cummin"].nunique() > 1

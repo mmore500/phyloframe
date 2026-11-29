@@ -184,3 +184,25 @@ def test_no_skipna_propagates(
         df, "v", reverse=reverse, skipna=False
     )
     np.testing.assert_array_equal(res["lineage_cummin"].to_numpy(), expected)
+
+
+@pytest.mark.parametrize("dtype", [pl.Int32, pl.UInt32, pl.UInt64])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_id_dtype(dtype: type, reverse: bool):
+    df_pl = pl.DataFrame(
+        {
+            "id": [0, 1, 2, 3, 4],
+            "ancestor_id": [0, 0, 0, 1, 1],
+            "v": [2.0, 5.0, 1.0, 3.0, 8.0],
+        }
+    )
+    expected = alifestd_mark_lineage_cummin_polars(df_pl, "v", reverse=reverse)
+    res = alifestd_mark_lineage_cummin_polars(
+        df_pl.with_columns(pl.col("id", "ancestor_id").cast(dtype)),
+        "v",
+        reverse=reverse,
+    )
+    assert (
+        res["lineage_cummin"].to_list() == expected["lineage_cummin"].to_list()
+    )
+    assert res["lineage_cummin"].n_unique() > 1
