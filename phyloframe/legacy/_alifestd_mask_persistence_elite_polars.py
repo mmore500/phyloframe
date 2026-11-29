@@ -342,9 +342,9 @@ def alifestd_mask_persistence_elite_polars(
 
         Pass a constant, e.g., `pl.lit(0)`, to mark all tied candidates.
 
-        To account for ties among distantly related candidates when
-        ignoring cherry distance, a tiebreak taking the candidate most
-        closely related to any extant taxon is recommended (see Examples).
+        To account for ties among candidates equally distant from an
+        extant taxon, a tiebreak taking the candidate most closely related
+        to any extant taxon is recommended (see Examples).
 
     Raises
     ------
@@ -438,9 +438,9 @@ def alifestd_mask_persistence_elite_polars(
     ...     mark_as="is_persistent",
     ... )
 
-    To account for ties among distantly related candidates when ignoring
-    cherry distance, it is recommended to break ties in favor of the
-    candidate most closely related to any extant taxon. For example, in
+    To account for ties among candidates equally distant from an extant
+    taxon, it is recommended to break ties in favor of the candidate most
+    closely related to any extant taxon. For example, by elapsed time, in
 
               s
              / \
@@ -481,7 +481,8 @@ def alifestd_mask_persistence_elite_polars(
     ...     extant_mrca_df,
     ...     candidate_mask=candidate_mask,
     ...     extant_mask=extant_mask,
-    ...     criterion_cherry=pl.lit(0),
+    ...     criterion_cherry="origin_time",
+    ...     criterion_trunk="origin_time",
     ...     criterion_tiebreak=pl.struct(-extant_mrca_time_of, "id"),
     ...     mark_as="is_persistent",
     ... )

@@ -229,8 +229,15 @@ def test_default_tiebreak_takes_latest_sharing_most_recent_mrca():
 
 
 @apply_params
+@pytest.mark.parametrize(
+    "criteria",
+    [
+        dict(criterion_cherry=pl.lit(0)),
+        dict(criterion_cherry="origin_time", criterion_trunk="origin_time"),
+    ],
+)
 def test_tiebreak_takes_most_closely_related_to_any_extant(
-    apply: typing.Callable,
+    apply: typing.Callable, criteria: dict
 ):
     #        0            t=1
     #       / \
@@ -251,8 +258,8 @@ def test_tiebreak_takes_most_closely_related_to_any_extant(
     kwargs = dict(
         candidate_mask="is_candidate",
         extant_mask="is_extant",
-        criterion_cherry=pl.lit(0),
         mark_as="m",
+        **criteria,
     )
 
     # extant leaf 2 ties between candidates 3 and 5 via root, taking 3 by
