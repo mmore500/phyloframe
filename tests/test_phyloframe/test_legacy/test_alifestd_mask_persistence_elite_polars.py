@@ -229,28 +229,33 @@ def test_default_tiebreak_takes_latest_sharing_most_recent_mrca():
 
 
 @apply_params
+@pytest.mark.parametrize("criterion_cherry", [pl.lit(0), "origin_time"])
 @pytest.mark.parametrize(
-    "criteria",
+    "origin_times",
     [
-        dict(criterion_cherry=pl.lit(0)),
-        dict(criterion_cherry="origin_time", criterion_trunk="origin_time"),
+        pytest.param([1, 2, 6, 5, 3, 5, 6], id="positive_branch_lengths"),
+        pytest.param([1, 2, 6, 5, 2, 5, 6], id="zero_branch_length_1_to_4"),
+        pytest.param([2, 2, 6, 5, 3, 5, 6], id="zero_branch_length_0_to_1"),
+        pytest.param([2, 2, 6, 5, 2, 5, 6], id="zero_branch_lengths"),
     ],
 )
 def test_tiebreak_takes_most_closely_related_to_any_extant(
-    apply: typing.Callable, criteria: dict
+    apply: typing.Callable,
+    criterion_cherry: typing.Union[str, pl.Expr],
+    origin_times: typing.List[int],
 ):
-    #        0            t=1
+    #        0
     #       / \
-    #      1   2          1: t=2; 2: extant leaf
+    #      1   2          2: extant leaf
     #     / \
-    #    3   4            3: candidate leaf; 4: t=3
-    #       / \
-    #      5   6          5: candidate leaf; 6: extant leaf
+    #    /   4
+    #   /   / \
+    #  3   5   6          3, 5: candidate leaves; 6: extant leaf
     df_pl = pl.DataFrame(
         {
             "id": range(7),
             "ancestor_id": [0, 0, 0, 1, 1, 4, 4],
-            "origin_time": [1, 2, 6, 5, 3, 5, 6],
+            "origin_time": origin_times,
             "is_extant": [False, False, True, False, False, False, True],
             "is_candidate": [False, False, False, True, False, True, False],
         },
@@ -258,18 +263,21 @@ def test_tiebreak_takes_most_closely_related_to_any_extant(
     kwargs = dict(
         candidate_mask="is_candidate",
         extant_mask="is_extant",
+        criterion_cherry=criterion_cherry,
         mark_as="m",
-        **criteria,
     )
 
     # extant leaf 2 ties between candidates 3 and 5 via root, taking 3 by
-    # lowest id, alongside 5 as closest to extant leaf 6
+    # lowest id, in addition to 5 as closest to its sister, extant leaf 6
     res = alifestd_mask_persistence_elite_polars(apply(df_pl), **kwargs)
     assert res.lazy().collect()["m"].arg_true().to_list() == [3, 5]
 
-    # origin time of nearest ancestor with any extant taxon in its clade
+    # origin time and node depth of each taxon's nearest ancestor with any
+    # extant taxon in its clade
+    has_extant = pl.col("clade_has_extant")
     df_pl = (
         apply(df_pl)
+        .pipe(alifestd_mark_node_depth_polars)
         .pipe(
             alifestd_mark_lineage_cummax_polars,
             "is_extant",
@@ -278,26 +286,31 @@ def test_tiebreak_takes_most_closely_related_to_any_extant(
         )
         .pipe(
             alifestd_mark_lineage_ffill_polars,
-            pl.when(pl.col("clade_has_extant")).then(pl.col("origin_time")),
+            pl.when(has_extant).then(pl.col("origin_time")),
             mark_as="extant_mrca_time_of",
         )
+        .pipe(
+            alifestd_mark_lineage_ffill_polars,
+            pl.when(has_extant).then(pl.col("node_depth")),
+            mark_as="extant_mrca_node_depth",
+        )
     )
-    extant_mrca_time_of = pl.col("extant_mrca_time_of")
-    assert df_pl.lazy().collect()["extant_mrca_time_of"].to_list() == [
-        1,
-        2,
-        6,
-        2,  # candidate 3, via node 1
-        3,
-        3,  # candidate 5, via node 4
-        6,
+    res = df_pl.lazy().collect()
+    # candidate 3 via node 1, and candidate 5 via node 4
+    assert res["extant_mrca_time_of"].to_list() == [
+        origin_times[id_] for id_ in [0, 1, 2, 1, 4, 4, 6]
     ]
+    assert res["extant_mrca_node_depth"].to_list() == [0, 1, 1, 1, 2, 2, 3]
 
     # ... so 5 is more closely related to an extant taxon, and takes the
-    # tie: one persisting lineage, one mark
+    # tie as closest to both extant leaves
     res = alifestd_mask_persistence_elite_polars(
         df_pl,
-        criterion_tiebreak=pl.struct(-extant_mrca_time_of, "id"),
+        criterion_tiebreak=pl.struct(
+            -pl.col("extant_mrca_time_of"),
+            -pl.col("extant_mrca_node_depth"),
+            "id",
+        ),
         **kwargs,
     )
     assert res.lazy().collect()["m"].arg_true().to_list() == [5]
