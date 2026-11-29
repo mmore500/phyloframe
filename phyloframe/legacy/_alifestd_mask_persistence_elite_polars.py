@@ -444,16 +444,17 @@ def alifestd_mask_persistence_elite_polars(
 
               s
              / \
-            q   X         A, B: candidates
-           / \            X, R: extant
+            q   X
+           / \
           /   r
          /   / \
         A   B   R
 
-    extant taxon X ties between candidates A and B, via root s. By
-    default, X marks A (by lowest id) and R marks B, so one persisting lineage
-    gets two marks. Taking B instead, as its ancestor r is the latest with
-    an extant taxon in its clade, marks only B.
+    with candidates A and B and extant taxa X and R, candidates A and B
+    are equivalent matches for X, equally distant via root s. By default,
+    X marks A (by lowest id), in addition to B, marked by R. Taking B for
+    X instead, as its ancestor r is the latest with an extant taxon in its
+    clade, marks only B, a closest match for both X and R.
 
     First, find the origin time of each taxon's nearest ancestor (self
     included) with an extant taxon in its clade:
