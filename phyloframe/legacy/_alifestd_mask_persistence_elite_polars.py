@@ -362,6 +362,10 @@ def alifestd_mask_persistence_elite_polars(
     --------
     alifestd_find_pair_distance_polars :
         Calculates distance between a single pair of taxa.
+    alifestd_mark_nearest_mask_mrca_polars :
+        Marks how closely each taxon is related to any masked taxon, e.g.,
+        pass its time since column in `criterion_tiebreak` to prefer the
+        tied candidate most closely related to any extant taxon.
     alifestd_mark_sample_tips_lineage_polars :
         Marks leaves closest to the lineage of a single target leaf.
     alifestd_mask_persistence_threshabs_polars :
@@ -429,6 +433,25 @@ def alifestd_mask_persistence_elite_polars(
     ...     candidate_mask=candidate_mask,
     ...     extant_mask=extant_mask,
     ...     criterion_cherry=pl.lit(0),
+    ...     mark_as="is_persistent",
+    ... )
+
+    An extant taxon distantly related to all candidates then ties among
+    every candidate below one deep node, and by default marks one of them
+    whether or not any extant taxon is closer to it. To break such ties
+    instead in favor of the candidate most closely related to any extant
+    taxon, so that it marks no extra candidate:
+
+    >>> persistence_df = alifestd_mark_leaves_polars(df).pipe(
+    ...     alifestd_mark_nearest_mask_mrca_polars,
+    ...     mask=extant_mask,
+    ...     mark_as="extant_mrca",
+    ... ).pipe(
+    ...     alifestd_mask_persistence_elite_polars,
+    ...     candidate_mask=candidate_mask,
+    ...     extant_mask=extant_mask,
+    ...     criterion_cherry=pl.lit(0),
+    ...     criterion_tiebreak=pl.struct("extant_mrca_time_since", "id"),
     ...     mark_as="is_persistent",
     ... )
 
@@ -561,6 +584,11 @@ See Also
 ========
 phyloframe.legacy._alifestd_mark_leaves_polars :
     Adds `is_leaf` column, e.g., to define mask columns.
+
+phyloframe.legacy._alifestd_mark_nearest_mask_mrca_polars :
+    Marks how closely each taxon is related to any masked taxon, e.g., pass
+    its time since column in `--criterion-tiebreak` to prefer the tied
+    candidate most closely related to any extant taxon.
 
 phyloframe.legacy._alifestd_mask_persistence_threshabs_polars :
     Marks all candidates within a threshold distance of an extant taxon's

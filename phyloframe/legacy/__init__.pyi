@@ -527,6 +527,12 @@ from ._alifestd_mark_min_child_value_polars import (
 from ._alifestd_mark_monomorphic_clades_polars import (
     alifestd_mark_monomorphic_clades_polars,
 )
+from ._alifestd_mark_nearest_mask_mrca_asexual import (
+    alifestd_mark_nearest_mask_mrca_asexual,
+)
+from ._alifestd_mark_nearest_mask_mrca_polars import (
+    alifestd_mark_nearest_mask_mrca_polars,
+)
 from ._alifestd_mark_next_sibling_id_asexual import (
     alifestd_mark_next_sibling_id_asexual,
 )
@@ -1077,6 +1083,8 @@ __all__ = [
     "alifestd_mark_max_descendant_origin_time_asexual",
     "alifestd_mark_max_descendant_origin_time_polars",
     "alifestd_mark_monomorphic_clades_polars",
+    "alifestd_mark_nearest_mask_mrca_asexual",
+    "alifestd_mark_nearest_mask_mrca_polars",
     "alifestd_mark_next_sibling_id_asexual",
     "alifestd_mark_next_sibling_id_polars",
     "alifestd_mark_node_depth_asexual",
