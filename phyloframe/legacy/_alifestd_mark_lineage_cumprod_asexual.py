@@ -33,16 +33,12 @@ def _alifestd_mark_lineage_cumprod_asexual_fast_path(
     n = ancestor_ids.shape[0]
     result = np.copy(values)
     for k in reversed_range_jit(n) if reverse else range(n):
-        anc = ancestor_ids[k]
+        # as int64, like k: numba types mixed int64 and uint64 as float64
+        anc = np.int64(ancestor_ids[k])
         if anc == k:
             continue
-        value = result[anc] * result[k]
-        # separate assignments, as numba types an index that may be either
-        # the int64 position or an unsigned ancestor id as float64
-        if reverse:
-            result[anc] = value
-        else:
-            result[k] = value
+        target = anc if reverse else k
+        result[target] = result[anc] * result[k]
     return result
 
 
