@@ -45,6 +45,7 @@ def _alifestd_mark_lineage_cummax_asexual_fast_path(
     for k in reversed_range_jit(n) if reverse else range(n):
         # as int64, like k: numba types mixed int64 and uint64 as float64
         anc = np.int64(ancestor_ids[k])
+        assert anc >= 0
         target = anc if reverse else k
         result[target] = max_(result[anc], result[k])
     return result

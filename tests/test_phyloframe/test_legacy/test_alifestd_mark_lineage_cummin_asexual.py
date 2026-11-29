@@ -6,6 +6,9 @@ from phyloframe.legacy import (
     alifestd_make_empty,
     alifestd_mark_lineage_cummin_asexual,
 )
+from phyloframe.legacy._alifestd_mark_lineage_cummin_asexual import (
+    _alifestd_mark_lineage_cummin_asexual_fast_path,
+)
 
 
 def test_empty():
@@ -214,3 +217,13 @@ def test_id_dtype(dtype: str, reverse: bool):
         res["lineage_cummin"].tolist() == expected["lineage_cummin"].tolist()
     )
     assert res["lineage_cummin"].nunique() > 1
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_fast_path_ancestor_id_overflow(reverse: bool):
+    # too large for int64, so would index as negative
+    ancestor_ids = np.array([2**63], dtype=np.uint64)
+    with pytest.raises(AssertionError):
+        _alifestd_mark_lineage_cummin_asexual_fast_path(
+            ancestor_ids, np.array([1.0]), reverse, True
+        )
