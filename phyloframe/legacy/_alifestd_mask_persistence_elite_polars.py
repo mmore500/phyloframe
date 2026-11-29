@@ -443,7 +443,7 @@ def alifestd_mask_persistence_elite_polars(
     candidates equally distant from an extant taxon, it is recommended to
     break ties in favor of the candidate most closely related to any extant
     taxon. For example, consider candidates A and B for extant taxa X and
-    R, with internal nodes q, r, and s:
+    Y, with internal nodes q, r, and s:
 
               s
              / \
@@ -451,12 +451,12 @@ def alifestd_mask_persistence_elite_polars(
            / \
           /   r
          /   / \
-        A   B   R
+        A   B   Y
 
     By elapsed time, A and B are equivalent matches for X, equally distant
     via root s. By default, X marks A (by lowest id), in addition to B,
-    marked by R. Taking B for X instead marks only B, a shared closest
-    match for both X and R.
+    marked by Y. Taking B for X instead marks only B, a shared closest
+    match for both X and Y.
 
     First, mark the origin time and node depth of each taxon's nearest
     ancestor (self included) with an extant taxon in its clade:
