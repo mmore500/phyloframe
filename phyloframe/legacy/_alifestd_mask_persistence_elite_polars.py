@@ -488,6 +488,10 @@ def alifestd_mask_persistence_elite_polars(
     ...     mark_as="is_persistent",
     ... )
 
+    Distance here is elapsed time alone, as the default criteria also
+    count edges ("node_depth"), settling such ties before
+    `criterion_tiebreak` applies (e.g., X taking A, by fewer edges).
+
     Fill null `extant_mrca_time_of` values, as occur in trees with no
     extant taxon, before use (e.g., via `fill_null`).
 
