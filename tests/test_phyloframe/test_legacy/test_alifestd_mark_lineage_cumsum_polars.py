@@ -233,3 +233,25 @@ def test_missing_values_column():
     )
     with pytest.raises(ValueError):
         alifestd_mark_lineage_cumsum_polars(df_pl, "no_such_col")
+
+
+@pytest.mark.parametrize("dtype", [pl.Int32, pl.UInt32, pl.UInt64])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_id_dtype(dtype: type, reverse: bool):
+    df_pl = pl.DataFrame(
+        {
+            "id": [0, 1, 2, 3, 4],
+            "ancestor_id": [0, 0, 0, 1, 1],
+            "v": [2.0, 5.0, 1.0, 3.0, 8.0],
+        }
+    )
+    expected = alifestd_mark_lineage_cumsum_polars(df_pl, "v", reverse=reverse)
+    res = alifestd_mark_lineage_cumsum_polars(
+        df_pl.with_columns(pl.col("id", "ancestor_id").cast(dtype)),
+        "v",
+        reverse=reverse,
+    )
+    assert (
+        res["lineage_cumsum"].to_list() == expected["lineage_cumsum"].to_list()
+    )
+    assert res["lineage_cumsum"].n_unique() > 1
