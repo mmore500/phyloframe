@@ -33,9 +33,8 @@ def _alifestd_mark_lineage_cumprod_asexual_fast_path(
     n = ancestor_ids.shape[0]
     result = np.copy(values)
     for k in reversed_range_jit(n) if reverse else range(n):
-        # safe cast
         anc = np.int64(ancestor_ids[k])
-        assert anc >= 0
+        assert anc >= 0  # safe cast?
         if anc == k:
             continue
         target = anc if reverse else k
