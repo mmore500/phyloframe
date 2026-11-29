@@ -33,7 +33,7 @@ def _alifestd_mark_lineage_cumsum_asexual_fast_path(
     n = ancestor_ids.shape[0]
     result = np.copy(values)
     for k in reversed_range_jit(n) if reverse else range(n):
-        # safe cast to int64, as numba types mixed int64/uint64 as float64
+        # safe cast
         anc = np.int64(ancestor_ids[k])
         assert anc >= 0
         if anc == k:
