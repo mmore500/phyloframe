@@ -502,7 +502,7 @@ def alifestd_mask_persistence_elite_polars(
     ...     mark_as="is_persistent",
     ... )
 
-    Note override of cherry distance, removing default node depth
+    Note override of cherry distance criterion, removing default node depth
     criterion.
 
     Candidates may include inner nodes. To mark the latest ancestor before
