@@ -503,7 +503,7 @@ def alifestd_mask_persistence_elite_polars(
     ... )
 
     Note override of cherry distance criterion, removing default node depth
-    criterion.
+    component.
 
     Candidates may include inner nodes. To mark the latest ancestor before
     time 50 of each leaf after time 100, take all taxa before time 50 as
