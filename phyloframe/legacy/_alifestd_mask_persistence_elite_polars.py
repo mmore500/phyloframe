@@ -268,7 +268,7 @@ def alifestd_mask_persistence_elite_polars(
         pl.col("origin_time").max() - pl.col("origin_time"), "id"
     ),
 ) -> pl.DataFrame:
-    """Mark persisting ancestors that are the closest relative ("elite"),
+    r"""Mark persisting ancestors that are the closest relative ("elite"),
     among designated candidates, of at least one extant taxon.
 
     Useful to identify which earlier-sampled taxa (candidate persisting
@@ -342,6 +342,10 @@ def alifestd_mask_persistence_elite_polars(
 
         Pass a constant, e.g., `pl.lit(0)`, to mark all tied candidates.
 
+        To account for ties among distantly related candidates when
+        ignoring cherry distance, a tiebreak taking the candidate most
+        closely related to any extant taxon is recommended (see Examples).
+
     Raises
     ------
     NotImplementedError
@@ -363,9 +367,7 @@ def alifestd_mask_persistence_elite_polars(
     alifestd_find_pair_distance_polars :
         Calculates distance between a single pair of taxa.
     alifestd_mark_lineage_cummax_polars, alifestd_mark_lineage_ffill_polars :
-        Aggregate values over clades and along lineages, e.g., to prefer
-        the tied candidate most closely related to any extant taxon via
-        `criterion_tiebreak`; see Examples.
+        Ingredients for recommended tiebreak recipe, see Examples.
     alifestd_mark_sample_tips_lineage_polars :
         Marks leaves closest to the lineage of a single target leaf.
     alifestd_mask_persistence_threshabs_polars :
@@ -436,13 +438,25 @@ def alifestd_mask_persistence_elite_polars(
     ...     mark_as="is_persistent",
     ... )
 
-    An extant taxon distantly related to all candidates then ties among
-    every candidate below one deep node, and by default marks one of them
-    whether or not any extant taxon is closer to it. To break such ties
-    instead in favor of the candidate most closely related to any extant
-    taxon, so that it marks no extra candidate, first find the origin time
-    of each taxon's nearest ancestor (self included) with any extant taxon
-    in its clade:
+    To account for ties among distantly related candidates when ignoring
+    cherry distance, it is recommended to break ties in favor of the
+    candidate most closely related to any extant taxon. For example, in
+
+              s
+             / \
+            q   X         A, B: candidates
+           / \            X, R: extant
+          A   r
+             / \
+            B   R
+
+    extant taxon X ties between candidates A and B, via root s. By
+    default, X marks A (by lowest id) and R marks B, so one persisting lineage
+    gets two marks. Taking B instead, as its ancestor r is the latest with
+    an extant taxon in its clade, marks only B.
+
+    First, find the origin time of each taxon's nearest ancestor (self
+    included) with an extant taxon in its clade:
 
     >>> has_extant = pl.col("clade_has_extant")
     >>> extant_mrca_df = (
@@ -460,7 +474,7 @@ def alifestd_mask_persistence_elite_polars(
     ...     )
     ... )
 
-    Then take the tied candidate where this is latest:
+    Then, take the tied candidate where it is latest:
 
     >>> extant_mrca_time_of = pl.col("extant_mrca_time_of")
     >>> persistence_df = alifestd_mask_persistence_elite_polars(
@@ -472,8 +486,8 @@ def alifestd_mask_persistence_elite_polars(
     ...     mark_as="is_persistent",
     ... )
 
-    (Taxa in trees with no extant taxon have null `extant_mrca_time_of`;
-    fill these, e.g., via `fill_null`, as null values are not supported.)
+    Fill null `extant_mrca_time_of` values, as occur in trees with no
+    extant taxon, before use (e.g., via `fill_null`).
 
     Candidates may include inner nodes. To mark the latest ancestor before
     time 50 of each leaf after time 100, take all taxa before time 50 as
