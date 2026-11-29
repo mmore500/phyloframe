@@ -453,14 +453,13 @@ def alifestd_mask_persistence_elite_polars(
     with candidates A and B and extant taxa X and R, candidates A and B
     are equivalent matches for X, equally distant via root s. By default,
     X marks A (by lowest id), in addition to B, marked by R. Taking B for
-    X instead, as its ancestor r is the latest with an extant taxon in its
-    clade, marks only B, a closest match for both X and R.
+    X instead marks only B, a closest match for both X and R.
 
-    First, find the origin time and node depth of each taxon's nearest
+    First, mark the origin time and node depth of each taxon's nearest
     ancestor (self included) with an extant taxon in its clade:
 
     >>> has_extant = pl.col("clade_has_extant")
-    >>> extant_mrca_df = (
+    >>> df = (
     ...     alifestd_mark_leaves_polars(df)
     ...     .pipe(alifestd_mark_node_depth_polars)
     ...     .pipe(
@@ -484,29 +483,23 @@ def alifestd_mask_persistence_elite_polars(
     Then, take the tied candidate where that ancestor is latest, or
     deepest among those at the same origin time:
 
-    >>> persistence_df = alifestd_mask_persistence_elite_polars(
-    ...     extant_mrca_df,
+    >>> time_of = pl.col("extant_mrca_time_of")
+    >>> node_depth = pl.col("extant_mrca_node_depth")
+    >>> alifestd_mask_persistence_elite_polars(
+    ...     df,
     ...     candidate_mask=candidate_mask,
     ...     extant_mask=extant_mask,
     ...     criterion_cherry="origin_time",
     ...     criterion_tiebreak=pl.struct(
-    ...         -pl.col("extant_mrca_time_of"),
-    ...         -pl.col("extant_mrca_node_depth"),
+    ...         time_of.max() - time_of,
+    ...         node_depth.max() - node_depth,
     ...         "id",
     ...     ),
     ...     mark_as="is_persistent",
     ... )
 
-    Cherry distance here is elapsed time alone, as by default it also
-    counts edges ("node_depth"), settling such ties before
-    `criterion_tiebreak` applies (e.g., X taking A, by fewer edges). Trunk
-    distance still counts edges, as otherwise an extant taxon ties between
-    most recent common ancestors at the same origin time (e.g., R between
-    its sister B and A, if r originates with q).
-
-    Fill null `extant_mrca_time_of` and `extant_mrca_node_depth` values,
-    as occur in trees with no extant taxon, before use (e.g., via
-    `fill_null`).
+    Note override of cherry distance, removing default node depth
+    criterion.
 
     Candidates may include inner nodes. To mark the latest ancestor before
     time 50 of each leaf after time 100, take all taxa before time 50 as

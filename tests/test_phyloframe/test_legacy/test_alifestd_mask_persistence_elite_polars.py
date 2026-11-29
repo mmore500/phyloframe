@@ -230,6 +230,7 @@ def test_default_tiebreak_takes_latest_sharing_most_recent_mrca():
 
 @apply_params
 @pytest.mark.parametrize("criterion_cherry", [pl.lit(0), "origin_time"])
+@pytest.mark.parametrize("dtype", [pl.Int64, pl.UInt32, pl.Float64])
 @pytest.mark.parametrize(
     "origin_times",
     [
@@ -242,6 +243,7 @@ def test_default_tiebreak_takes_latest_sharing_most_recent_mrca():
 def test_tiebreak_takes_most_closely_related_to_any_extant(
     apply: typing.Callable,
     criterion_cherry: typing.Union[str, pl.Expr],
+    dtype: type,
     origin_times: typing.List[int],
 ):
     #        0
@@ -255,7 +257,7 @@ def test_tiebreak_takes_most_closely_related_to_any_extant(
         {
             "id": range(7),
             "ancestor_id": [0, 0, 0, 1, 1, 4, 4],
-            "origin_time": origin_times,
+            "origin_time": pl.Series(origin_times, dtype=dtype),
             "is_extant": [False, False, True, False, False, False, True],
             "is_candidate": [False, False, False, True, False, True, False],
         },
@@ -304,11 +306,13 @@ def test_tiebreak_takes_most_closely_related_to_any_extant(
 
     # ... so 5 is more closely related to an extant taxon, and takes the
     # tie as closest to both extant leaves
+    time_of = pl.col("extant_mrca_time_of")
+    node_depth = pl.col("extant_mrca_node_depth")
     res = alifestd_mask_persistence_elite_polars(
         df_pl,
         criterion_tiebreak=pl.struct(
-            -pl.col("extant_mrca_time_of"),
-            -pl.col("extant_mrca_node_depth"),
+            time_of.max() - time_of,
+            node_depth.max() - node_depth,
             "id",
         ),
         **kwargs,
