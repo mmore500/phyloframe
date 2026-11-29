@@ -7,6 +7,8 @@ import pytest
 from phyloframe.legacy import (
     alifestd_find_pair_distance_polars,
     alifestd_mark_leaves_polars,
+    alifestd_mark_lineage_cummax_polars,
+    alifestd_mark_lineage_ffill_polars,
     alifestd_mark_node_depth_polars,
     alifestd_mask_persistence_elite_polars,
     alifestd_prune_extinct_lineages_polars,
@@ -224,6 +226,98 @@ def test_default_tiebreak_takes_latest_sharing_most_recent_mrca():
     assert _mark(df_pl, [7, 8], [5], **kwargs) == [7]
     kwargs["criterion_tiebreak"] = pl.lit(0)
     assert _mark(df_pl, [7, 8], [5], **kwargs) == [7, 8]
+
+
+@apply_params
+@pytest.mark.parametrize("criterion_cherry", [pl.lit(0), "origin_time"])
+@pytest.mark.parametrize("dtype", [pl.Int64, pl.UInt32, pl.Float64])
+@pytest.mark.parametrize(
+    "origin_times",
+    [
+        pytest.param([1, 2, 6, 5, 3, 5, 6], id="positive_branch_lengths"),
+        pytest.param([1, 2, 6, 5, 2, 5, 6], id="zero_branch_length_1_to_4"),
+        pytest.param([2, 2, 6, 5, 3, 5, 6], id="zero_branch_length_0_to_1"),
+        pytest.param([2, 2, 6, 5, 2, 5, 6], id="zero_branch_lengths"),
+    ],
+)
+def test_tiebreak_takes_most_closely_related_to_any_extant(
+    apply: typing.Callable,
+    criterion_cherry: typing.Union[str, pl.Expr],
+    dtype: type,
+    origin_times: typing.List[int],
+):
+    #        0
+    #       / \
+    #      1   2          2: extant leaf
+    #     / \
+    #    /   4
+    #   /   / \
+    #  3   5   6          3, 5: candidate leaves; 6: extant leaf
+    df_pl = pl.DataFrame(
+        {
+            "id": range(7),
+            "ancestor_id": [0, 0, 0, 1, 1, 4, 4],
+            "origin_time": pl.Series(origin_times, dtype=dtype),
+            "is_extant": [False, False, True, False, False, False, True],
+            "is_candidate": [False, False, False, True, False, True, False],
+        },
+    )
+    kwargs = dict(
+        candidate_mask="is_candidate",
+        extant_mask="is_extant",
+        criterion_cherry=criterion_cherry,
+        mark_as="m",
+    )
+
+    # extant leaf 2 ties between candidates 3 and 5 via root, taking 3 by
+    # lowest id, in addition to 5 as closest to its sister, extant leaf 6
+    res = alifestd_mask_persistence_elite_polars(apply(df_pl), **kwargs)
+    assert res.lazy().collect()["m"].arg_true().to_list() == [3, 5]
+
+    # origin time and node depth of each taxon's nearest ancestor with any
+    # extant taxon in its clade
+    has_extant = pl.col("clade_has_extant")
+    df_pl = (
+        apply(df_pl)
+        .pipe(alifestd_mark_node_depth_polars)
+        .pipe(
+            alifestd_mark_lineage_cummax_polars,
+            "is_extant",
+            reverse=True,
+            mark_as="clade_has_extant",
+        )
+        .pipe(
+            alifestd_mark_lineage_ffill_polars,
+            pl.when(has_extant).then(pl.col("origin_time")),
+            mark_as="extant_mrca_time_of",
+        )
+        .pipe(
+            alifestd_mark_lineage_ffill_polars,
+            pl.when(has_extant).then(pl.col("node_depth")),
+            mark_as="extant_mrca_node_depth",
+        )
+    )
+    res = df_pl.lazy().collect()
+    # candidate 3 via node 1, and candidate 5 via node 4
+    assert res["extant_mrca_time_of"].to_list() == [
+        origin_times[id_] for id_ in [0, 1, 2, 1, 4, 4, 6]
+    ]
+    assert res["extant_mrca_node_depth"].to_list() == [0, 1, 1, 1, 2, 2, 3]
+
+    # ... so 5 is more closely related to an extant taxon, and takes the
+    # tie as closest to both extant leaves
+    time_of = pl.col("extant_mrca_time_of")
+    node_depth = pl.col("extant_mrca_node_depth")
+    res = alifestd_mask_persistence_elite_polars(
+        df_pl,
+        criterion_tiebreak=pl.struct(
+            time_of.max() - time_of,
+            node_depth.max() - node_depth,
+            "id",
+        ),
+        **kwargs,
+    )
+    assert res.lazy().collect()["m"].arg_true().to_list() == [5]
 
 
 def test_inner_nodes():

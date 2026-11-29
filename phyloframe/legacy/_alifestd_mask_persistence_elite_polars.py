@@ -268,7 +268,7 @@ def alifestd_mask_persistence_elite_polars(
         pl.col("origin_time").max() - pl.col("origin_time"), "id"
     ),
 ) -> pl.DataFrame:
-    """Mark persisting ancestors that are the closest relative ("elite"),
+    r"""Mark persisting ancestors that are the closest relative ("elite"),
     among designated candidates, of at least one extant taxon.
 
     Useful to identify which earlier-sampled taxa (candidate persisting
@@ -342,6 +342,11 @@ def alifestd_mask_persistence_elite_polars(
 
         Pass a constant, e.g., `pl.lit(0)`, to mark all tied candidates.
 
+        To consolidate marked persisting lineages in the case of ties among
+        candidates equally distant from an extant taxon, a tiebreak taking
+        the candidate most closely related to any extant taxon is
+        recommended (see Examples).
+
     Raises
     ------
     NotImplementedError
@@ -362,6 +367,8 @@ def alifestd_mask_persistence_elite_polars(
     --------
     alifestd_find_pair_distance_polars :
         Calculates distance between a single pair of taxa.
+    alifestd_mark_lineage_cummax_polars, alifestd_mark_lineage_ffill_polars :
+        Ingredients for recommended tiebreak recipe, see Examples.
     alifestd_mark_sample_tips_lineage_polars :
         Marks leaves closest to the lineage of a single target leaf.
     alifestd_mask_persistence_threshabs_polars :
@@ -431,6 +438,72 @@ def alifestd_mask_persistence_elite_polars(
     ...     criterion_cherry=pl.lit(0),
     ...     mark_as="is_persistent",
     ... )
+
+    To consolidate marked persisting lineages in the case of ties among
+    candidates equally distant from an extant taxon, it is recommended to
+    break ties in favor of the candidate most closely related to any extant
+    taxon. For example, consider candidates A and B for extant taxa X and
+    Y, with internal nodes q, r, and s:
+
+              q
+             / \
+            r   X
+           / \
+          /   s
+         /   / \
+        A   B   Y
+
+    By elapsed time, A and B are equivalent matches for X, equally distant
+    via root q. By default, X marks A (by lowest id), in addition to B,
+    marked by Y. Taking B for X instead marks only B, a shared closest
+    match for both X and Y.
+
+    First, mark the origin time and node depth of each taxon's nearest
+    ancestor (self included) with an extant taxon in its clade:
+
+    >>> has_extant = pl.col("clade_has_extant")
+    >>> df = (
+    ...     alifestd_mark_leaves_polars(df)
+    ...     .pipe(alifestd_mark_node_depth_polars)
+    ...     .pipe(
+    ...         alifestd_mark_lineage_cummax_polars,
+    ...         extant_mask,
+    ...         reverse=True,
+    ...         mark_as="clade_has_extant",
+    ...     )
+    ...     .pipe(
+    ...         alifestd_mark_lineage_ffill_polars,
+    ...         pl.when(has_extant).then(origin_time),
+    ...         mark_as="extant_mrca_time_of",
+    ...     )
+    ...     .pipe(
+    ...         alifestd_mark_lineage_ffill_polars,
+    ...         pl.when(has_extant).then(pl.col("node_depth")),
+    ...         mark_as="extant_mrca_node_depth",
+    ...     )
+    ... )
+
+    Then, take the tied candidate where that ancestor is latest, using
+    node depth to order ancestors at the same origin time (i.e., along
+    zero-length branches):
+
+    >>> time_of = pl.col("extant_mrca_time_of")
+    >>> node_depth = pl.col("extant_mrca_node_depth")
+    >>> alifestd_mask_persistence_elite_polars(
+    ...     df,
+    ...     candidate_mask=candidate_mask,
+    ...     extant_mask=extant_mask,
+    ...     criterion_cherry="origin_time",
+    ...     criterion_tiebreak=pl.struct(
+    ...         time_of.max() - time_of,
+    ...         node_depth.max() - node_depth,
+    ...         "id",
+    ...     ),
+    ...     mark_as="is_persistent",
+    ... )
+
+    Note override of cherry distance criterion, removing default node depth
+    component.
 
     Candidates may include inner nodes. To mark the latest ancestor before
     time 50 of each leaf after time 100, take all taxa before time 50 as
