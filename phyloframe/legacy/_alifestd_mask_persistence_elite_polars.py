@@ -445,16 +445,16 @@ def alifestd_mask_persistence_elite_polars(
     taxon. For example, consider candidates A and B for extant taxa X and
     Y, with internal nodes q, r, and s:
 
-              s
+              q
              / \
-            q   X
+            r   X
            / \
-          /   r
+          /   s
          /   / \
         A   B   Y
 
     By elapsed time, A and B are equivalent matches for X, equally distant
-    via root s. By default, X marks A (by lowest id), in addition to B,
+    via root q. By default, X marks A (by lowest id), in addition to B,
     marked by Y. Taking B for X instead marks only B, a shared closest
     match for both X and Y.
 
