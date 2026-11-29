@@ -446,9 +446,9 @@ def alifestd_mask_persistence_elite_polars(
              / \
             q   X         A, B: candidates
            / \            X, R: extant
-          A   r
-             / \
-            B   R
+          /   r
+         /   / \
+        A   B   R
 
     extant taxon X ties between candidates A and B, via root s. By
     default, X marks A (by lowest id) and R marks B, so one persisting lineage
