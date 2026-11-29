@@ -7,6 +7,8 @@ import pytest
 from phyloframe.legacy import (
     alifestd_find_pair_distance_polars,
     alifestd_mark_leaves_polars,
+    alifestd_mark_lineage_cummax_polars,
+    alifestd_mark_lineage_ffill_polars,
     alifestd_mark_node_depth_polars,
     alifestd_mask_persistence_elite_polars,
     alifestd_prune_extinct_lineages_polars,
@@ -224,6 +226,74 @@ def test_default_tiebreak_takes_latest_sharing_most_recent_mrca():
     assert _mark(df_pl, [7, 8], [5], **kwargs) == [7]
     kwargs["criterion_tiebreak"] = pl.lit(0)
     assert _mark(df_pl, [7, 8], [5], **kwargs) == [7, 8]
+
+
+@apply_params
+def test_tiebreak_takes_most_closely_related_to_any_extant(
+    apply: typing.Callable,
+):
+    #        0            t=1
+    #       / \
+    #      1   2          1: t=2; 2: extant leaf
+    #     / \
+    #    3   4            3: candidate leaf; 4: t=3
+    #       / \
+    #      5   6          5: candidate leaf; 6: extant leaf
+    df_pl = pl.DataFrame(
+        {
+            "id": range(7),
+            "ancestor_id": [0, 0, 0, 1, 1, 4, 4],
+            "origin_time": [1, 2, 6, 5, 3, 5, 6],
+            "is_extant": [False, False, True, False, False, False, True],
+            "is_candidate": [False, False, False, True, False, True, False],
+        },
+    )
+    kwargs = dict(
+        candidate_mask="is_candidate",
+        extant_mask="is_extant",
+        criterion_cherry=pl.lit(0),
+        mark_as="m",
+    )
+
+    # extant leaf 2 ties between candidates 3 and 5 via root, taking 3 by
+    # lowest id, alongside 5 as closest to extant leaf 6
+    res = alifestd_mask_persistence_elite_polars(apply(df_pl), **kwargs)
+    assert res.lazy().collect()["m"].arg_true().to_list() == [3, 5]
+
+    # origin time of nearest ancestor with any extant taxon in its clade
+    df_pl = (
+        apply(df_pl)
+        .pipe(
+            alifestd_mark_lineage_cummax_polars,
+            "is_extant",
+            reverse=True,
+            mark_as="clade_has_extant",
+        )
+        .pipe(
+            alifestd_mark_lineage_ffill_polars,
+            pl.when(pl.col("clade_has_extant")).then(pl.col("origin_time")),
+            mark_as="extant_mrca_time_of",
+        )
+    )
+    extant_mrca_time_of = pl.col("extant_mrca_time_of")
+    assert df_pl.lazy().collect()["extant_mrca_time_of"].to_list() == [
+        1,
+        2,
+        6,
+        2,  # candidate 3, via node 1
+        3,
+        3,  # candidate 5, via node 4
+        6,
+    ]
+
+    # ... so 5 is more closely related to an extant taxon, and takes the
+    # tie: one persisting lineage, one mark
+    res = alifestd_mask_persistence_elite_polars(
+        df_pl,
+        criterion_tiebreak=pl.struct(-extant_mrca_time_of, "id"),
+        **kwargs,
+    )
+    assert res.lazy().collect()["m"].arg_true().to_list() == [5]
 
 
 def test_inner_nodes():
