@@ -18,30 +18,27 @@ from ._alifestd_make_ancestor_list_col_polars import (
     alifestd_make_ancestor_list_col_polars,
 )
 
-# UShER's parsimony.proto, which defines the mutation-annotated tree format,
-# as (field name, field number, field type) for each message; see
+# Serialized file descriptor for UShER's parsimony.proto, which defines the
+# mutation-annotated tree format; see
 # https://github.com/yatisht/usher/blob/master/parsimony.proto
-_PARSIMONY_SCHEMA = {
-    "mut": [
-        ("position", 1, "int32"),
-        ("ref_nuc", 2, "int32"),
-        ("par_nuc", 3, "int32"),
-        ("mut_nuc", 4, "repeated int32"),
-        ("chromosome", 5, "string"),
-    ],
-    "mutation_list": [("mutation", 1, "repeated mut")],
-    "condensed_node": [
-        ("node_name", 1, "string"),
-        ("condensed_leaves", 2, "repeated string"),
-    ],
-    "node_metadata": [("clade_annotations", 1, "repeated string")],
-    "data": [
-        ("newick", 1, "string"),
-        ("node_mutations", 2, "repeated mutation_list"),
-        ("condensed_nodes", 3, "repeated condensed_node"),
-        ("metadata", 4, "repeated node_metadata"),
-    ],
-}
+# (MIT License, Copyright (C) 2020 Regents of the University of California).
+# This is that file as compiled by protoc, and is identical to the descriptor
+# in the generated module parsimony_pb2.py distributed with taxoniumtools; see
+# https://github.com/theosanderson/taxonium/blob/master/taxoniumtools/src/taxoniumtools/parsimony_pb2.py
+_PARSIMONY_FILE_DESCRIPTOR = (
+    b'\n\x0fparsimony.proto\x12\tParsimony"^\n\x03mut\x12\x10\n\x08positi'
+    b"on\x18\x01 \x01(\x05\x12\x0f\n\x07ref_nuc\x18\x02 \x01(\x05\x12\x0f"
+    b"\n\x07par_nuc\x18\x03 \x01(\x05\x12\x0f\n\x07mut_nuc\x18\x04 \x03("
+    b'\x05\x12\x12\n\nchromosome\x18\x05 \x01(\t"1\n\rmutation_list\x12 '
+    b'\n\x08mutation\x18\x01 \x03(\x0b2\x0e.Parsimony.mut"=\n\x0econdense'
+    b"d_node\x12\x11\n\tnode_name\x18\x01 \x01(\t\x12\x18\n\x10condensed_"
+    b'leaves\x18\x02 \x03(\t"*\n\rnode_metadata\x12\x19\n\x11clade_annota'
+    b'tions\x18\x01 \x03(\t"\xa8\x01\n\x04data\x12\x0e\n\x06newick\x18'
+    b"\x01 \x01(\t\x120\n\x0enode_mutations\x18\x02 \x03(\x0b2\x18.Parsim"
+    b"ony.mutation_list\x122\n\x0fcondensed_nodes\x18\x03 \x03(\x0b2\x19."
+    b"Parsimony.condensed_node\x12*\n\x08metadata\x18\x04 \x03(\x0b2\x18."
+    b"Parsimony.node_metadatab\x06proto3"
+)
 
 # IUPAC nucleotide codes, indexed by bitmask A=1, C=2, G=4, T=8; as in
 # https://github.com/yatisht/usher/blob/master/src/mutation_annotated_tree.cpp
@@ -55,7 +52,7 @@ def _make_usher_mat_handler() -> typing.Any:
     Implementation detail for `alifestd_from_usher_mat_polars`.
     """
     try:
-        from google.protobuf import descriptor_pb2, descriptor_pool
+        from google.protobuf import descriptor_pool
         import ptars
     except (ImportError, ModuleNotFoundError) as e:
         raise ImportError(
@@ -63,35 +60,8 @@ def _make_usher_mat_handler() -> typing.Any:
             "install with: python -m pip install phyloframe[usher]",
         ) from e
 
-    field_proto = descriptor_pb2.FieldDescriptorProto
-    scalar_types = {
-        "int32": field_proto.TYPE_INT32,
-        "string": field_proto.TYPE_STRING,
-    }
-    file_proto = descriptor_pb2.FileDescriptorProto(
-        name="parsimony.proto",
-        package="Parsimony",
-        syntax="proto3",
-    )
-    for message_name, fields in _PARSIMONY_SCHEMA.items():
-        message_proto = file_proto.message_type.add(name=message_name)
-        for field_name, field_number, field_type in fields:
-            *repeated, type_name = field_type.split()
-            field = message_proto.field.add(
-                name=field_name,
-                number=field_number,
-                label=(
-                    field_proto.LABEL_REPEATED
-                    if repeated
-                    else field_proto.LABEL_OPTIONAL
-                ),
-                type=scalar_types.get(type_name, field_proto.TYPE_MESSAGE),
-            )
-            if type_name not in scalar_types:
-                field.type_name = f".Parsimony.{type_name}"
-
     pool = descriptor_pool.DescriptorPool()
-    pool.AddSerializedFile(file_proto.SerializeToString())
+    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
     descriptor = pool.FindMessageTypeByName("Parsimony.data")
     return ptars.HandlerPool([descriptor.file]).get_for_message(descriptor)
 

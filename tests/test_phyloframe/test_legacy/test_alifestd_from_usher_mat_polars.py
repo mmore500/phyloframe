@@ -15,6 +15,9 @@ from phyloframe.legacy import (  # noqa: E402
     alifestd_has_contiguous_ids_polars,
     alifestd_is_topologically_sorted_polars,
 )
+from phyloframe.legacy._alifestd_from_usher_mat_polars import (  # noqa: E402
+    _PARSIMONY_FILE_DESCRIPTOR,
+)
 
 from ._impl import make_usher_mat  # noqa: E402
 
@@ -57,6 +60,46 @@ def _make_example_mat() -> io.BytesIO:
 
 def _by_label(phylogeny_df: pl.DataFrame) -> dict:
     return {row["taxon_label"]: row for row in phylogeny_df.to_dicts()}
+
+
+def test_file_descriptor():
+    from google.protobuf import descriptor_pool
+
+    pool = descriptor_pool.DescriptorPool()
+    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
+    actual = {
+        message_name: {
+            field.name: field.number
+            for field in pool.FindMessageTypeByName(
+                f"Parsimony.{message_name}",
+            ).fields
+        }
+        for message_name in (
+            "mut",
+            "mutation_list",
+            "condensed_node",
+            "node_metadata",
+            "data",
+        )
+    }
+    assert actual == {
+        "mut": {
+            "position": 1,
+            "ref_nuc": 2,
+            "par_nuc": 3,
+            "mut_nuc": 4,
+            "chromosome": 5,
+        },
+        "mutation_list": {"mutation": 1},
+        "condensed_node": {"node_name": 1, "condensed_leaves": 2},
+        "node_metadata": {"clade_annotations": 1},
+        "data": {
+            "newick": 1,
+            "node_mutations": 2,
+            "condensed_nodes": 3,
+            "metadata": 4,
+        },
+    }
 
 
 @pytest.mark.parametrize("create_ancestor_list", [False, True])
