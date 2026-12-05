@@ -5,7 +5,7 @@
 cd "${0%/*}"
 
 echo "generating requirements-all.txt"
-python3 -m uv pip compile --python-version=3.13 ../../pyproject.toml --extra docs --extra release --extra testing --extra jit -o requirements-all.txt --upgrade
+python3 -m uv pip compile --python-version=3.13 ../../pyproject.toml --extra docs --extra release --extra testing --extra jit --extra usher -o requirements-all.txt --upgrade
 
 echo "generating requirements-docs.txt"
 python3 -m uv pip compile --python-version=3.13 ../../pyproject.toml --extra docs -o requirements-docs.txt --upgrade
@@ -23,4 +23,4 @@ echo "generating requirements-release.txt"
 python3 -m uv pip compile --python-version=3.13  --allow-unsafe ../../pyproject.toml --extra release -o requirements-release.txt --upgrade
 
 echo "generating requirements-testing.txt"
-python3 -m uv pip compile --python-version=3.13 ../../pyproject.toml --extra testing --extra jit -o requirements-testing.txt --upgrade
+python3 -m uv pip compile --python-version=3.13 ../../pyproject.toml --extra testing --extra jit --extra usher -o requirements-testing.txt --upgrade
