@@ -1,10 +1,6 @@
 import io
 import typing
 
-from phyloframe.legacy._alifestd_from_usher_mat_polars import (
-    _PARSIMONY_FILE_DESCRIPTOR,
-)
-
 
 def make_usher_mat(
     newick: str,
@@ -30,13 +26,9 @@ def make_usher_mat(
     condensed_nodes : mapping of str to sequence of str, optional
         Sample names stood for by each condensed placeholder leaf.
     """
-    from google.protobuf import descriptor_pool, message_factory
+    from phyloframe._auxlib import _parsimony_pb2
 
-    pool = descriptor_pool.DescriptorPool()
-    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
-    data = message_factory.GetMessageClass(
-        pool.FindMessageTypeByName("Parsimony.data"),
-    )(newick=newick)
+    data = _parsimony_pb2.data(newick=newick)
 
     for mutations in node_mutations:
         mutation_list = data.node_mutations.add()

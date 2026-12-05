@@ -72,7 +72,7 @@ requires = [
 # used to generated requirements in dev-requirements/
 [project.optional-dependencies]
 jit = ["numba>=0.60.0,!=0.62.0", "setuptools>=75.0.0,<81"]
-usher = ["protobuf>=4.25", "ptars>=0.0.28"]
+usher = ["protobuf>=7.35.1", "ptars>=0.0.28"]
 testing = [
   "alifedata-phyloinformatics-convert>=0.19.3",
   "contexttimer==0.3.3",
@@ -116,10 +116,11 @@ phyloframe_polars = "phyloframe.legacy._alifestd_iplotx_provider:AlifestdIplotxS
 [tool.black]
 line_length = 79
 # due to some weird circular symlink issue
-extend_exclude = "requirements-dev"
+extend_exclude = "requirements-dev|_parsimony_pb2\\.py"
 
 [tool.isort]
 force_sort_within_sections = true
 line_length = 79
 profile = "black"
+extend_skip_glob = ["*_pb2.py"]
 skip_gitignore = true

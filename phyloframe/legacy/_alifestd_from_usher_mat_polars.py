@@ -18,26 +18,6 @@ from ._alifestd_make_ancestor_list_col_polars import (
     alifestd_make_ancestor_list_col_polars,
 )
 
-# generated from UShER's parsimony.proto (MIT License, (C) Regents of the
-# University of California), compiled with grpcio-tools==1.86.0 from
-# https://github.com/yatisht/usher/blob/75e3a43aaa5f2eb6867847cec99ba6077ed23af8/parsimony.proto
-#   python3 -m grpc_tools.protoc -I. --python_out=. parsimony.proto
-#   python3 -c "import parsimony_pb2 as p; print(p.DESCRIPTOR.serialized_pb)"
-_PARSIMONY_FILE_DESCRIPTOR = (
-    b'\n\x0fparsimony.proto\x12\tParsimony"^\n\x03mut\x12\x10\n\x08positi'
-    b"on\x18\x01 \x01(\x05\x12\x0f\n\x07ref_nuc\x18\x02 \x01(\x05\x12\x0f"
-    b"\n\x07par_nuc\x18\x03 \x01(\x05\x12\x0f\n\x07mut_nuc\x18\x04 \x03("
-    b'\x05\x12\x12\n\nchromosome\x18\x05 \x01(\t"1\n\rmutation_list\x12 '
-    b'\n\x08mutation\x18\x01 \x03(\x0b2\x0e.Parsimony.mut"=\n\x0econdense'
-    b"d_node\x12\x11\n\tnode_name\x18\x01 \x01(\t\x12\x18\n\x10condensed_"
-    b'leaves\x18\x02 \x03(\t"*\n\rnode_metadata\x12\x19\n\x11clade_annota'
-    b'tions\x18\x01 \x03(\t"\xa8\x01\n\x04data\x12\x0e\n\x06newick\x18'
-    b"\x01 \x01(\t\x120\n\x0enode_mutations\x18\x02 \x03(\x0b2\x18.Parsim"
-    b"ony.mutation_list\x122\n\x0fcondensed_nodes\x18\x03 \x03(\x0b2\x19."
-    b"Parsimony.condensed_node\x12*\n\x08metadata\x18\x04 \x03(\x0b2\x18."
-    b"Parsimony.node_metadatab\x06proto3"
-)
-
 # IUPAC nucleotide codes, indexed by bitmask A=1, C=2, G=4, T=8; as in
 # https://github.com/yatisht/usher/blob/master/src/mutation_annotated_tree.cpp
 _IUPAC_BY_MASK = "NACMGRSVTWYHKDBN"
@@ -50,18 +30,17 @@ def _make_usher_mat_handler() -> typing.Any:
     Implementation detail for `alifestd_from_usher_mat_polars`.
     """
     try:
-        from google.protobuf import descriptor_pool
         import ptars
+
+        from .._auxlib._parsimony_pb2 import DESCRIPTOR
     except (ImportError, ModuleNotFoundError) as e:
         raise ImportError(
             "missing optional usher extras, "
             "install with: python -m pip install phyloframe[usher]",
         ) from e
 
-    pool = descriptor_pool.DescriptorPool()
-    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
-    descriptor = pool.FindMessageTypeByName("Parsimony.data")
-    return ptars.HandlerPool([descriptor.file]).get_for_message(descriptor)
+    descriptor = DESCRIPTOR.message_types_by_name["data"]
+    return ptars.HandlerPool([DESCRIPTOR]).get_for_message(descriptor)
 
 
 def _format_mutations(mutation: pl.Expr) -> pl.Expr:

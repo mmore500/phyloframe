@@ -15,9 +15,6 @@ from phyloframe.legacy import (  # noqa: E402
     alifestd_has_contiguous_ids_polars,
     alifestd_is_topologically_sorted_polars,
 )
-from phyloframe.legacy._alifestd_from_usher_mat_polars import (  # noqa: E402
-    _PARSIMONY_FILE_DESCRIPTOR,
-)
 
 from ._impl import make_usher_mat  # noqa: E402
 
@@ -63,16 +60,14 @@ def _by_label(phylogeny_df: pl.DataFrame) -> dict:
 
 
 def test_file_descriptor():
-    from google.protobuf import descriptor_pool
+    from phyloframe._auxlib import _parsimony_pb2
 
-    pool = descriptor_pool.DescriptorPool()
-    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
     actual = {
         message_name: {
             field.name: field.number
-            for field in pool.FindMessageTypeByName(
-                f"Parsimony.{message_name}",
-            ).fields
+            for field in _parsimony_pb2.DESCRIPTOR.message_types_by_name[
+                message_name
+            ].fields
         }
         for message_name in (
             "mut",
