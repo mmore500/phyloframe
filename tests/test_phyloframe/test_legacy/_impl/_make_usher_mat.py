@@ -1,7 +1,22 @@
+import io
 import typing
 
-from phyloframe.legacy._alifestd_from_usher_mat_polars import (
-    _PARSIMONY_FILE_DESCRIPTOR,
+# Serialized FileDescriptorProto compiled from UShER's parsimony.proto, kept
+# independent of the reader's own schema definition as a cross-check; see
+# https://github.com/yatisht/usher/blob/master/parsimony.proto
+_PARSIMONY_FILE_DESCRIPTOR = (
+    b'\n\x0fparsimony.proto\x12\tParsimony"^\n\x03mut\x12\x10\n\x08positi'
+    b"on\x18\x01 \x01(\x05\x12\x0f\n\x07ref_nuc\x18\x02 \x01(\x05\x12\x0f"
+    b"\n\x07par_nuc\x18\x03 \x01(\x05\x12\x0f\n\x07mut_nuc\x18\x04 \x03("
+    b'\x05\x12\x12\n\nchromosome\x18\x05 \x01(\t"1\n\rmutation_list\x12 '
+    b'\n\x08mutation\x18\x01 \x03(\x0b2\x0e.Parsimony.mut"=\n\x0econdense'
+    b"d_node\x12\x11\n\tnode_name\x18\x01 \x01(\t\x12\x18\n\x10condensed_"
+    b'leaves\x18\x02 \x03(\t"*\n\rnode_metadata\x12\x19\n\x11clade_annota'
+    b'tions\x18\x01 \x03(\t"\xa8\x01\n\x04data\x12\x0e\n\x06newick\x18'
+    b"\x01 \x01(\t\x120\n\x0enode_mutations\x18\x02 \x03(\x0b2\x18.Parsim"
+    b"ony.mutation_list\x122\n\x0fcondensed_nodes\x18\x03 \x03(\x0b2\x19."
+    b"Parsimony.condensed_node\x12*\n\x08metadata\x18\x04 \x03(\x0b2\x18."
+    b"Parsimony.node_metadatab\x06proto3"
 )
 
 
@@ -13,8 +28,8 @@ def make_usher_mat(
     *,
     clade_annotations: typing.Sequence[typing.Sequence[str]] = (),
     condensed_nodes: typing.Mapping[str, typing.Sequence[str]] = {},
-) -> bytes:
-    """Serialize an UShER mutation-annotated tree protobuf.
+) -> io.BytesIO:
+    """Create an UShER mutation-annotated tree protobuf binary file object.
 
     Parameters
     ----------
@@ -57,4 +72,4 @@ def make_usher_mat(
             condensed_leaves=condensed_leaves,
         )
 
-    return data.SerializeToString()
+    return io.BytesIO(data.SerializeToString())

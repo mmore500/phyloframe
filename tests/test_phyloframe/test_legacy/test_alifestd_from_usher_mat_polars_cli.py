@@ -39,7 +39,7 @@ def _make_example_mat() -> bytes:
         [[], [(241, "C", "T"), (23403, "A", "G")], []],
         clade_annotations=[["19A", "B"], ["", ""], ["", ""]],
         condensed_nodes={"node_1_condensed_2_leaves": ["X1", "X2"]},
-    )
+    ).getvalue()
 
 
 @pytest.mark.parametrize("output_ext", [".csv", ".pqt"])

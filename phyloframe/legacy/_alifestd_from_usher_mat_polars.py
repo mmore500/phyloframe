@@ -2,7 +2,6 @@ import argparse
 import gzip
 import logging
 import os
-import pathlib
 import typing
 
 import polars as pl
@@ -19,82 +18,82 @@ from ._alifestd_make_ancestor_list_col_polars import (
     alifestd_make_ancestor_list_col_polars,
 )
 
-# Serialized FileDescriptorProto for UShER's parsimony.proto, which defines
-# the mutation-annotated tree format. Equivalent to
-#
-#   syntax = "proto3";
-#   package Parsimony;
-#   message mut {
-#     int32 position = 1;
-#     int32 ref_nuc = 2;
-#     int32 par_nuc = 3;
-#     repeated int32 mut_nuc = 4;
-#     string chromosome = 5;
-#   }
-#   message mutation_list { repeated mut mutation = 1; }
-#   message condensed_node {
-#     string node_name = 1;
-#     repeated string condensed_leaves = 2;
-#   }
-#   message node_metadata { repeated string clade_annotations = 1; }
-#   message data {
-#     string newick = 1;
-#     repeated mutation_list node_mutations = 2;
-#     repeated condensed_node condensed_nodes = 3;
-#     repeated node_metadata metadata = 4;
-#   }
-#
-# See https://github.com/yatisht/usher/blob/master/parsimony.proto
-_PARSIMONY_FILE_DESCRIPTOR = (
-    b'\n\x0fparsimony.proto\x12\tParsimony"^\n\x03mut\x12\x10\n\x08positi'
-    b"on\x18\x01 \x01(\x05\x12\x0f\n\x07ref_nuc\x18\x02 \x01(\x05\x12\x0f"
-    b"\n\x07par_nuc\x18\x03 \x01(\x05\x12\x0f\n\x07mut_nuc\x18\x04 \x03("
-    b'\x05\x12\x12\n\nchromosome\x18\x05 \x01(\t"1\n\rmutation_list\x12 '
-    b'\n\x08mutation\x18\x01 \x03(\x0b2\x0e.Parsimony.mut"=\n\x0econdense'
-    b"d_node\x12\x11\n\tnode_name\x18\x01 \x01(\t\x12\x18\n\x10condensed_"
-    b'leaves\x18\x02 \x03(\t"*\n\rnode_metadata\x12\x19\n\x11clade_annota'
-    b'tions\x18\x01 \x03(\t"\xa8\x01\n\x04data\x12\x0e\n\x06newick\x18'
-    b"\x01 \x01(\t\x120\n\x0enode_mutations\x18\x02 \x03(\x0b2\x18.Parsim"
-    b"ony.mutation_list\x122\n\x0fcondensed_nodes\x18\x03 \x03(\x0b2\x19."
-    b"Parsimony.condensed_node\x12*\n\x08metadata\x18\x04 \x03(\x0b2\x18."
-    b"Parsimony.node_metadatab\x06proto3"
-)
+# UShER's parsimony.proto, which defines the mutation-annotated tree format,
+# as (field name, field number, field type) for each message; see
+# https://github.com/yatisht/usher/blob/master/parsimony.proto
+_PARSIMONY_SCHEMA = {
+    "mut": [
+        ("position", 1, "int32"),
+        ("ref_nuc", 2, "int32"),
+        ("par_nuc", 3, "int32"),
+        ("mut_nuc", 4, "repeated int32"),
+        ("chromosome", 5, "string"),
+    ],
+    "mutation_list": [("mutation", 1, "repeated mut")],
+    "condensed_node": [
+        ("node_name", 1, "string"),
+        ("condensed_leaves", 2, "repeated string"),
+    ],
+    "node_metadata": [("clade_annotations", 1, "repeated string")],
+    "data": [
+        ("newick", 1, "string"),
+        ("node_mutations", 2, "repeated mutation_list"),
+        ("condensed_nodes", 3, "repeated condensed_node"),
+        ("metadata", 4, "repeated node_metadata"),
+    ],
+}
 
 # IUPAC nucleotide codes, indexed by bitmask A=1, C=2, G=4, T=8; as in
 # https://github.com/yatisht/usher/blob/master/src/mutation_annotated_tree.cpp
 _IUPAC_BY_MASK = "NACMGRSVTWYHKDBN"
 
 
-def _decode_usher_mat(mat: bytes) -> pl.DataFrame:
-    """Decode mutation-annotated tree protobuf bytes into a one-row dataframe
-    with a column per top-level field.
+def _make_usher_mat_handler() -> typing.Any:
+    """Create a ptars handler that decodes mutation-annotated tree protobuf
+    bytes into an Arrow record batch with a column per top-level field.
 
     Implementation detail for `alifestd_from_usher_mat_polars`.
     """
     try:
-        from google.protobuf import descriptor_pool
+        from google.protobuf import descriptor_pb2, descriptor_pool
         import ptars
     except (ImportError, ModuleNotFoundError) as e:
         raise ImportError(
-            "ptars and protobuf unavailable, "
-            "but are required to read UShER mutation-annotated trees. "
-            "To get them, install phyloframe optional usher extras "
-            "(Python 3.11+ only): python -m pip install phyloframe[usher].",
+            "missing optional usher extras, "
+            "install with: python -m pip install phyloframe[usher]",
         ) from e
 
+    field_proto = descriptor_pb2.FieldDescriptorProto
+    scalar_types = {
+        "int32": field_proto.TYPE_INT32,
+        "string": field_proto.TYPE_STRING,
+    }
+    file_proto = descriptor_pb2.FileDescriptorProto(
+        name="parsimony.proto",
+        package="Parsimony",
+        syntax="proto3",
+    )
+    for message_name, fields in _PARSIMONY_SCHEMA.items():
+        message_proto = file_proto.message_type.add(name=message_name)
+        for field_name, field_number, field_type in fields:
+            *repeated, type_name = field_type.split()
+            field = message_proto.field.add(
+                name=field_name,
+                number=field_number,
+                label=(
+                    field_proto.LABEL_REPEATED
+                    if repeated
+                    else field_proto.LABEL_OPTIONAL
+                ),
+                type=scalar_types.get(type_name, field_proto.TYPE_MESSAGE),
+            )
+            if type_name not in scalar_types:
+                field.type_name = f".Parsimony.{type_name}"
+
     pool = descriptor_pool.DescriptorPool()
-    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
+    pool.AddSerializedFile(file_proto.SerializeToString())
     descriptor = pool.FindMessageTypeByName("Parsimony.data")
-    handler = ptars.HandlerPool([descriptor.file]).get_for_message(descriptor)
-    return pl.from_arrow(handler.list_to_record_batch([mat]))
-
-
-def _unpack_repeated(whole: pl.DataFrame, column: str) -> pl.DataFrame:
-    """Unpack a repeated message field into a dataframe with a row per entry.
-
-    Implementation detail for `alifestd_from_usher_mat_polars`.
-    """
-    return whole.select(pl.col(column).explode()).drop_nulls().unnest(column)
+    return ptars.HandlerPool([descriptor.file]).get_for_message(descriptor)
 
 
 def _format_mutations(mutation: pl.Expr) -> pl.Expr:
@@ -129,7 +128,7 @@ def _format_mutations(mutation: pl.Expr) -> pl.Expr:
 
 def _uncondense_leaves(
     phylogeny_df: pl.DataFrame,
-    condensed_nodes: pl.DataFrame,
+    condensed_nodes_df: pl.DataFrame,
 ) -> pl.DataFrame:
     """Expand placeholder leaves into the identical samples they stand for.
 
@@ -140,7 +139,7 @@ def _uncondense_leaves(
     Implementation detail for `alifestd_from_usher_mat_polars`.
     """
     phylogeny_df = phylogeny_df.join(
-        condensed_nodes,
+        condensed_nodes_df,
         left_on="taxon_label",
         right_on="node_name",
         how="left",
@@ -194,7 +193,7 @@ def _uncondense_leaves(
 
 
 def alifestd_from_usher_mat_polars(
-    mat: bytes,
+    mat_file: typing.BinaryIO,
     *,
     clade_names: typing.Sequence[str] = (),
     create_ancestor_list: bool = False,
@@ -203,11 +202,11 @@ def alifestd_from_usher_mat_polars(
 ) -> pl.DataFrame:
     """Convert an UShER mutation-annotated tree to a phylogeny dataframe.
 
-    Parses the content of an UShER mutation-annotated tree (MAT) protobuf
-    file and returns a polars DataFrame in alife standard format with
-    columns: id, ancestor_id, taxon_label, origin_time_delta, branch_length,
-    num_mutations, and mutations. Includes a column for each clade annotation
-    slot, if any, and optionally includes ancestor_list.
+    Reads an UShER mutation-annotated tree (MAT) protobuf file and returns a
+    polars DataFrame in alife standard format with columns: id, ancestor_id,
+    taxon_label, origin_time_delta, branch_length, num_mutations, and
+    mutations. Includes a column for each clade annotation slot, if any, and
+    optionally includes ancestor_list.
 
     Requires optional dependencies `ptars` and `protobuf`, which may be
     installed via ``python -m pip install phyloframe[usher]`` (Python 3.11+
@@ -215,10 +214,10 @@ def alifestd_from_usher_mat_polars(
 
     Parameters
     ----------
-    mat : bytes
-        Full content of an UShER mutation-annotated tree protobuf file
-        (i.e., ``.pb`` or ``.pb.gz``). Gzipped content is decompressed
-        automatically.
+    mat_file : binary file object
+        UShER mutation-annotated tree protobuf file (i.e., ``.pb``), opened
+        for reading in binary mode. Compressed files (i.e., ``.pb.gz``)
+        should be opened with decompression, e.g., ``gzip.open``.
     clade_names : sequence of str, optional
         Column names for clade annotation slots, in order. The file does not
         record what its annotation slots mean, so slots without a name
@@ -279,26 +278,32 @@ def alifestd_from_usher_mat_polars(
     alifestd_from_newick_polars :
         Reads phylogenies from Newick format.
     """
-    if mat[:2] == b"\x1f\x8b":  # gzip magic number
-        mat = gzip.decompress(mat)
+    handler = _make_usher_mat_handler()
 
-    whole = _decode_usher_mat(mat)
+    logging.info("decoding mutation-annotated tree protobuf...")
+    whole_df = pl.from_arrow(handler.list_to_record_batch([mat_file.read()]))
 
     # the newick parser assigns ids in preorder traversal order, which is
     # also the order of per-node entries --- so, entry index equals node id
+    logging.info("parsing newick tree...")
     phylogeny_df = alifestd_from_newick_polars(
-        whole["newick"][0],
+        whole_df["newick"][0],
         allow_forest=False,
     )
 
-    node_mutations = _unpack_repeated(whole, "node_mutations")
-    if len(node_mutations) != len(phylogeny_df):
+    logging.info("formatting mutations...")
+    node_mutations_df = (
+        whole_df.select(pl.col("node_mutations").explode())
+        .drop_nulls()
+        .unnest("node_mutations")
+    )
+    if len(node_mutations_df) != len(phylogeny_df):
         raise ValueError(
-            f"mutation-annotated tree has {len(node_mutations)} mutation "
+            f"mutation-annotated tree has {len(node_mutations_df)} mutation "
             f"lists but {len(phylogeny_df)} nodes",
         )
     phylogeny_df = phylogeny_df.hstack(
-        node_mutations.select(
+        node_mutations_df.select(
             pl.col("mutation")
             .list.len()
             .cast(pl.UInt32)
@@ -307,14 +312,19 @@ def alifestd_from_usher_mat_polars(
         ),
     )
 
-    metadata = _unpack_repeated(whole, "metadata")
-    if len(metadata):
-        if len(metadata) != len(phylogeny_df):
+    logging.info("setting up clade annotations...")
+    metadata_df = (
+        whole_df.select(pl.col("metadata").explode())
+        .drop_nulls()
+        .unnest("metadata")
+    )
+    if len(metadata_df):
+        if len(metadata_df) != len(phylogeny_df):
             raise ValueError(
-                f"mutation-annotated tree has {len(metadata)} clade "
+                f"mutation-annotated tree has {len(metadata_df)} clade "
                 f"annotation entries but {len(phylogeny_df)} nodes",
             )
-        num_slots = metadata["clade_annotations"].list.len().max()
+        num_slots = metadata_df["clade_annotations"].list.len().max()
         column_names = [
             *clade_names[:num_slots],
             *(
@@ -324,7 +334,7 @@ def alifestd_from_usher_mat_polars(
         ]
         if column_names:
             phylogeny_df = phylogeny_df.hstack(
-                metadata.select(
+                metadata_df.select(
                     pl.col("clade_annotations")
                     .list.get(i, null_on_oob=True)
                     .replace("", None)
@@ -332,10 +342,19 @@ def alifestd_from_usher_mat_polars(
                     for i, column_name in enumerate(column_names)
                 ),
             )
+    else:
+        logging.info("... none present!")
 
-    condensed_nodes = _unpack_repeated(whole, "condensed_nodes")
-    if uncondense and len(condensed_nodes):
-        phylogeny_df = _uncondense_leaves(phylogeny_df, condensed_nodes)
+    condensed_nodes_df = (
+        whole_df.select(pl.col("condensed_nodes").explode())
+        .drop_nulls()
+        .unnest("condensed_nodes")
+    )
+    if uncondense and len(condensed_nodes_df):
+        logging.info(
+            f"uncondensing {len(condensed_nodes_df)} placeholder leaves...",
+        )
+        phylogeny_df = _uncondense_leaves(phylogeny_df, condensed_nodes_df)
 
     pl_dtype_id = (
         min_scalar_type_polars(-max(len(phylogeny_df), 1))
@@ -446,14 +465,13 @@ if __name__ == "__main__":
     logging.info(
         f"reading mutation-annotated tree data from {args.input_file}...",
     )
-    mat_bytes = pathlib.Path(args.input_file).read_bytes()
-
-    with log_context_duration(
+    opener = gzip.open if args.input_file.endswith(".gz") else open
+    with opener(args.input_file, "rb") as mat_file, log_context_duration(
         "phyloframe.legacy.alifestd_from_usher_mat_polars", logging.info
     ):
         logging.info("converting from mutation-annotated tree format...")
         phylogeny_df = alifestd_from_usher_mat_polars(
-            mat_bytes,
+            mat_file,
             clade_names=args.clade_names,
             create_ancestor_list=args.create_ancestor_list,
             uncondense=args.uncondense,

@@ -1,4 +1,7 @@
 import gzip
+import io
+import pathlib
+import typing
 
 import polars as pl
 import pytest
@@ -11,9 +14,6 @@ from phyloframe.legacy import (  # noqa: E402
     alifestd_from_usher_mat_polars,
     alifestd_has_contiguous_ids_polars,
     alifestd_is_topologically_sorted_polars,
-)
-from phyloframe.legacy._alifestd_from_usher_mat_polars import (  # noqa: E402
-    _PARSIMONY_FILE_DESCRIPTOR,
 )
 
 from ._impl import make_usher_mat  # noqa: E402
@@ -46,7 +46,7 @@ _condensed_nodes = {
 }
 
 
-def _make_example_mat() -> bytes:
+def _make_example_mat() -> io.BytesIO:
     return make_usher_mat(
         _newick,
         _node_mutations,
@@ -59,50 +59,10 @@ def _by_label(phylogeny_df: pl.DataFrame) -> dict:
     return {row["taxon_label"]: row for row in phylogeny_df.to_dicts()}
 
 
-def test_file_descriptor():
-    from google.protobuf import descriptor_pool
-
-    pool = descriptor_pool.DescriptorPool()
-    pool.AddSerializedFile(_PARSIMONY_FILE_DESCRIPTOR)
-    actual = {
-        message_name: {
-            field.name: field.number
-            for field in pool.FindMessageTypeByName(
-                f"Parsimony.{message_name}",
-            ).fields
-        }
-        for message_name in (
-            "mut",
-            "mutation_list",
-            "condensed_node",
-            "node_metadata",
-            "data",
-        )
-    }
-    assert actual == {
-        "mut": {
-            "position": 1,
-            "ref_nuc": 2,
-            "par_nuc": 3,
-            "mut_nuc": 4,
-            "chromosome": 5,
-        },
-        "mutation_list": {"mutation": 1},
-        "condensed_node": {"node_name": 1, "condensed_leaves": 2},
-        "node_metadata": {"clade_annotations": 1},
-        "data": {
-            "newick": 1,
-            "node_mutations": 2,
-            "condensed_nodes": 3,
-            "metadata": 4,
-        },
-    }
-
-
 @pytest.mark.parametrize("create_ancestor_list", [False, True])
 def test_empty(create_ancestor_list: bool):
     result = alifestd_from_usher_mat_polars(
-        b"", create_ancestor_list=create_ancestor_list
+        io.BytesIO(), create_ancestor_list=create_ancestor_list
     )
     assert isinstance(result, pl.DataFrame)
     assert len(result) == 0
@@ -197,11 +157,16 @@ def test_mutations_masked():
     assert result["num_mutations"].to_list() == [0, 1, 1]
 
 
-def test_gzip():
-    mat = _make_example_mat()
-    assert alifestd_from_usher_mat_polars(gzip.compress(mat)).equals(
-        alifestd_from_usher_mat_polars(mat),
-    )
+@pytest.mark.parametrize("opener", [open, gzip.open])
+def test_file_on_disk(tmp_path: pathlib.Path, opener: typing.Callable):
+    path = tmp_path / "tree.pb"
+    with opener(path, "wb") as mat_file:
+        mat_file.write(_make_example_mat().getvalue())
+
+    with opener(path, "rb") as mat_file:
+        result = alifestd_from_usher_mat_polars(mat_file)
+
+    assert result.equals(alifestd_from_usher_mat_polars(_make_example_mat()))
 
 
 def test_clade_annotations_default_names():
@@ -337,9 +302,13 @@ def test_uncondense_no_samples():
 
 
 def test_uncondense_without_condensed_nodes():
-    mat = make_usher_mat("(A,B)root;", [[], [], []])
-    assert alifestd_from_usher_mat_polars(mat).equals(
-        alifestd_from_usher_mat_polars(mat, uncondense=False),
+    assert alifestd_from_usher_mat_polars(
+        make_usher_mat("(A,B)root;", [[], [], []]),
+    ).equals(
+        alifestd_from_usher_mat_polars(
+            make_usher_mat("(A,B)root;", [[], [], []]),
+            uncondense=False,
+        ),
     )
 
 
