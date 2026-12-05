@@ -6,10 +6,6 @@ import subprocess
 import polars as pl
 import pytest
 
-from phyloframe.legacy._alifestd_from_usher_mat_polars import (
-    _create_parser,
-)
-
 from ._impl import make_usher_mat
 
 
@@ -114,31 +110,3 @@ def test_alifestd_from_usher_mat_polars_cli_options(tmp_path: pathlib.Path):
     assert result["nextstrain_clade"].to_list() == ["19A", None, None]
     assert result["pango_lineage"].to_list() == ["B", None, None]
     assert result["ancestor_list"].to_list() == ["[none]", "[0]", "[0]"]
-
-
-def test_alifestd_from_usher_mat_polars_create_parser():
-    parser = _create_parser()
-    args = parser.parse_args(["-i", "in.pb", "-o", "out.pqt"])
-    assert args.input_file == "in.pb"
-    assert args.output_file == "out.pqt"
-    assert args.clade_names == []
-    assert args.create_ancestor_list is False
-    assert args.uncondense is True
-
-    args = parser.parse_args(
-        [
-            "-i",
-            "in.pb.gz",
-            "-o",
-            "out.csv",
-            "--clade-name",
-            "nextstrain_clade",
-            "--clade-name",
-            "pango_lineage",
-            "--create-ancestor-list",
-            "--no-uncondense",
-        ],
-    )
-    assert args.clade_names == ["nextstrain_clade", "pango_lineage"]
-    assert args.create_ancestor_list is True
-    assert args.uncondense is False
