@@ -18,7 +18,7 @@ from ._alifestd_make_ancestor_list_col_polars import (
     alifestd_make_ancestor_list_col_polars,
 )
 
-# Generated from UShER's parsimony.proto (MIT License, (C) Regents of the
+# generated from UShER's parsimony.proto (MIT License, (C) Regents of the
 # University of California), compiled with grpcio-tools==1.86.0 from
 # https://github.com/yatisht/usher/blob/75e3a43aaa5f2eb6867847cec99ba6077ed23af8/parsimony.proto
 #   python3 -m grpc_tools.protoc -I. --python_out=. parsimony.proto
