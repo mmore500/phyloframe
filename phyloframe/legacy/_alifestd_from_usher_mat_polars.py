@@ -18,18 +18,11 @@ from ._alifestd_make_ancestor_list_col_polars import (
     alifestd_make_ancestor_list_col_polars,
 )
 
-# Serialized file descriptor for UShER's parsimony.proto, which defines the
-# mutation-annotated tree format (MIT License, Copyright (C) 2020 Regents of
-# the University of California). Produced by compiling that file with protoc
-# (here, as bundled with grpcio-tools 1.86.0),
-#
-#   curl -O \
-#     https://raw.githubusercontent.com/yatisht/usher/master/parsimony.proto
-#   python3 -m pip install grpcio-tools
+# UShER's parsimony.proto (MIT License, (C) Regents of the University of
+# California), compiled with grpcio-tools==1.86.0 from
+# https://github.com/yatisht/usher/blob/75e3a43aaa5f2eb6867847cec99ba6077ed23af8/parsimony.proto
 #   python3 -m grpc_tools.protoc -I. --python_out=. parsimony.proto
-#   python3 -c \
-#     "import parsimony_pb2; print(parsimony_pb2.DESCRIPTOR.serialized_pb)"
-#
+#   python3 -c "import parsimony_pb2 as p; print(p.DESCRIPTOR.serialized_pb)"
 _PARSIMONY_FILE_DESCRIPTOR = (
     b'\n\x0fparsimony.proto\x12\tParsimony"^\n\x03mut\x12\x10\n\x08positi'
     b"on\x18\x01 \x01(\x05\x12\x0f\n\x07ref_nuc\x18\x02 \x01(\x05\x12\x0f"
