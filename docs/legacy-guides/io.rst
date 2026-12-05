@@ -64,6 +64,53 @@ Exporting to Newick
        df, taxon_label="taxon_label",
    )
 
+UShER Mutation-Annotated Trees
+==============================
+
+Phylogenies stored in the mutation-annotated tree (MAT) protobuf format used by `UShER <https://usher-wiki.readthedocs.io/>`_ can be read with ``alifestd_from_usher_mat_polars``.
+Reading this format requires optional dependencies, which are available for Python 3.11 and later:
+
+.. code-block:: bash
+
+   python3 -m pip install "phyloframe[usher]"
+
+.. skip: next
+
+.. code-block:: python
+
+   import pathlib
+
+   import polars as pl
+
+   # Both .pb and .pb.gz content are accepted
+   mat = pathlib.Path("public-latest.all.masked.pb.gz").read_bytes()
+   df_polars = pfl.alifestd_from_usher_mat_polars(
+       mat,
+       # name the tree's clade annotation slots, in order
+       clade_names=["nextstrain_clade", "pango_lineage"],
+   )
+
+   # Columns created: id, ancestor_id, taxon_label, origin_time_delta,
+   #                  branch_length, num_mutations, mutations,
+   #                  nextstrain_clade, pango_lineage
+
+   # Nodes carrying a particular mutation
+   df_d614g = df_polars.filter(
+       pl.col("mutations").str.split(",").list.contains("A23403G"),
+   )
+
+   # One row per mutation
+   df_mutations = (
+       df_polars.select("id", pl.col("mutations").str.split(","))
+       .explode("mutations")
+       .filter(pl.col("mutations") != "")
+   )
+
+Column ``mutations`` lists the mutations along the branch leading to each node in UShER's notation (e.g., ``C241T,A23403G``), and column ``num_mutations`` counts them.
+Columns ``branch_length`` and ``origin_time_delta`` are taken as-is from the Newick string stored in the file, which may differ from mutation counts.
+Clade annotations are stored only at the root node of each clade.
+By default, placeholder leaves that stand for several identical samples are expanded into one leaf per sample; pass ``uncondense=False`` to keep them as-is.
+
 Tabular File Formats (CSV, Parquet)
 ====================================
 

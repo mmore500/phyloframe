@@ -242,6 +242,9 @@ from ._alifestd_from_avida_spop import alifestd_from_avida_spop
 from ._alifestd_from_avida_spop_polars import alifestd_from_avida_spop_polars
 from ._alifestd_from_newick import alifestd_from_newick
 from ._alifestd_from_newick_polars import alifestd_from_newick_polars
+from ._alifestd_from_usher_mat_polars import (
+    alifestd_from_usher_mat_polars,
+)
 from ._alifestd_graft_chronological_consistency_asexual import (
     alifestd_graft_chronological_consistency_asexual,
 )
@@ -954,6 +957,7 @@ __all__ = [
     "alifestd_from_avida_spop_polars",
     "alifestd_from_newick",
     "alifestd_from_newick_polars",
+    "alifestd_from_usher_mat_polars",
     "alifestd_graft_chronological_consistency_asexual",
     "alifestd_graft_chronological_consistency_polars",
     "alifestd_has_compact_ids",

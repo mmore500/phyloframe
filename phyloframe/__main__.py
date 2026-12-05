@@ -69,6 +69,7 @@ $ python3 -m phyloframe.legacy._alifestd_drop_topological_sensitivity_polars
 $ python3 -m phyloframe.legacy._alifestd_from_avida_spop
 $ python3 -m phyloframe.legacy._alifestd_from_newick
 $ python3 -m phyloframe.legacy._alifestd_from_newick_polars
+$ python3 -m phyloframe.legacy._alifestd_from_usher_mat_polars
 $ python3 -m phyloframe.legacy._alifestd_graft_chronological_consistency_asexual
 $ python3 -m phyloframe.legacy._alifestd_graft_chronological_consistency_polars
 $ python3 -m phyloframe.legacy._alifestd_join_roots
