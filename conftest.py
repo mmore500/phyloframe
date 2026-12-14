@@ -7,7 +7,25 @@ examples that build on prior code.
 Requires the ``sybil`` package (part of the [testing] extra).
 When sybil is not installed, this module is a no-op so that the rest of
 the test suite can run normally.
+
+Also isolates numba's on-disk jit cache per pytest-xdist worker.
+Numba's cache index update is not process-safe: concurrent workers
+compiling different signatures of the same function can claim the same
+cache data file, so a worker may later load machine code compiled for
+another signature and silently return wrong results.
 """
+
+import os
+import tempfile
+
+_xdist_worker = os.environ.get("PYTEST_XDIST_WORKER")
+if _xdist_worker is not None and "NUMBA_CACHE_DIR" not in os.environ:
+    # must be set before numba is first imported
+    os.environ["NUMBA_CACHE_DIR"] = os.path.join(
+        tempfile.gettempdir(),
+        "phyloframe-numba-cache",
+        _xdist_worker,
+    )
 
 try:
     from sybil import Sybil
